@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Check your email – Mini Spotify</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        :root { --accent:#1db954; --bg:#121212; --card-bg:#1e1e1e; --text-muted:#b3b3b3; }
+        body {
+            margin:0; background:var(--bg); font-family:Arial,sans-serif;
+            display:flex; align-items:center; justify-content:center;
+            min-height:100vh; color:#fff;
+        }
+        .card {
+            background:var(--card-bg); padding:36px 28px; border-radius:14px;
+            width:340px; box-shadow:0 10px 40px rgba(0,0,0,.7); text-align:center;
+        }
+        .icon { font-size:48px; margin-bottom:12px; }
+        h1 { margin:0 0 8px; font-size:20px; }
+        p  { color:var(--text-muted); font-size:14px; line-height:1.6; }
+        .email { color:var(--accent); font-weight:bold; }
+        .btn {
+            display:inline-block; margin-top:24px; padding:11px 28px;
+            border-radius:999px; background:var(--accent); color:#000;
+            font-weight:700; text-decoration:none; font-size:14px;
+        }
+        .btn:hover { background:#1ed760; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <div class="icon">📧</div>
+    <h1>Check your inbox</h1>
+    <p>
+        We sent a confirmation link to<br>
+        <span class="email">{{ email }}</span>
+    </p>
+    <p>Click the link in the email to activate your account. Check your spam folder if you don't see it.</p>
+    <a class="btn" href="{{ url_for('auth.login') }}">Back to login</a>
+</div>
+</body>
+</html>

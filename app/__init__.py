@@ -37,7 +37,7 @@ def create_app() -> Flask:
             MusicService.scan_music_library()
 
     scheduler = BackgroundScheduler()
-    scheduler.add_job(func=scheduled_scan, trigger="interval", minutes=5)
+    scheduler.add_job(func=scheduled_scan, trigger="interval", hours=24)
     scheduler.start()
     atexit.register(lambda: scheduler.shutdown())
     # ───────────────────────────────────────────────────────────

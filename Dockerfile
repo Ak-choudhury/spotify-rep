@@ -17,4 +17,4 @@ EXPOSE 5000
 
 # Use gunicorn (better than python run.py in Docker)
 RUN pip install --no-cache-dir gunicorn
-CMD ["gunicorn", "-b", "0.0.0.0:5000", "run:app"]
+CMD ["gunicorn", "-b", "0.0.0.0:5000", "--worker-class", "gevent", "--workers", "4", "--timeout", "300", "run:app"]
