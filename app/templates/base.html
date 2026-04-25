@@ -331,7 +331,7 @@ body.sidebar-hidden #player {
 
   <!-- Offline / Downloaded section -->
   <div style="margin-bottom:8px;">
-    <div onclick="loadPage('/offline')"
+    <div onclick="navigator.onLine ? loadPage('/offline') : renderOfflinePageDirectly()"
          style="display:flex;align-items:center;gap:8px;padding:8px 6px;border-radius:8px;cursor:pointer;transition:.15s;"
          onmouseover="this.style.background='#1a1a1a'"
          onmouseout="this.style.background='transparent'">
