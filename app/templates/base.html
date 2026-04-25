@@ -698,6 +698,8 @@ function loadPage(url) {
       const scripts = [...tmp.querySelectorAll('script')];
       scripts.forEach(s => s.remove());
       content.innerHTML = tmp.innerHTML;
+      content.scrollTop = 0;
+      window.scrollTo(0, 0);
       // Execute scripts immediately via eval so functions are available instantly
       scripts.forEach(s => {
         if (s.src) {
