@@ -8,11 +8,14 @@ from app.routes import (
     playlist_bp,
     stream_bp
 )
+from app.routes.offline_routes import offline_bp
 from apscheduler.schedulers.background import BackgroundScheduler
 import atexit
 
 def create_app() -> Flask:
     app = Flask(__name__)
+    from werkzeug.middleware.proxy_fix import ProxyFix
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
     app.config.from_object(Config)
 
     db.init_app(app)
@@ -28,6 +31,7 @@ def create_app() -> Flask:
     app.register_blueprint(library_bp)
     app.register_blueprint(playlist_bp)
     app.register_blueprint(stream_bp)
+    app.register_blueprint(offline_bp)
 
     # ── Auto-sync every 5 minutes ──────────────────────────────
     from app.services.music_service import MusicService
@@ -41,5 +45,16 @@ def create_app() -> Flask:
     scheduler.start()
     atexit.register(lambda: scheduler.shutdown())
     # ───────────────────────────────────────────────────────────
+
+    @app.before_request
+    def update_last_seen():
+        from flask import request
+        from flask_login import current_user
+        from datetime import datetime
+        if request.path.startswith('/static'):
+            return
+        if current_user.is_authenticated:
+            current_user.last_seen = datetime.utcnow()
+            db.session.commit()
 
     return app

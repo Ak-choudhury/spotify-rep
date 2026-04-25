@@ -1,77 +1,583 @@
-<header style="display:flex;justify-content:space-between;align-items:center;background:#1e1e1e;padding:10px 18px;border-radius:10px;margin:18px 18px 10px 18px;">
-    <h2 style="margin:0;font-size:18px;">Welcome, {{ current_user.username }}</h2>
+<style>
+.lib-header {
+  display:flex; justify-content:space-between; align-items:center;
+  background:#1e1e1e; padding:12px 18px; border-radius:10px;
+  margin:18px 18px 14px 18px; flex-wrap:wrap; gap:10px;
+}
+.lib-header h2 { margin:0; font-size:18px; }
 
-    <form method="get"
-          onsubmit="loadPage('/library?search=' + encodeURIComponent(this.search.value)); return false;"
-          style="display:flex;">
-        <input type="text" name="search" value="{{ search }}"
-               placeholder="Search..."
-               style="padding:10px;background:#292929;color:white;border:none;border-radius:6px 0 0 6px;">
-        <button style="padding:10px;background:var(--accent);border:none;border-radius:0 6px 6px 0;cursor:pointer;">
-            Search
+.lib-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(180px,1fr));
+  gap:18px; padding:0 18px 24px 18px;
+}
+.lib-card {
+  background:#1e1e1e; padding:12px; border-radius:10px;
+  cursor:pointer; transition:.15s; position:relative;
+}
+.lib-card:hover { background:#252525; }
+.lib-card img {
+  width:100%; height:160px; border-radius:8px;
+  object-fit:cover; display:block; margin-bottom:8px;
+}
+.lib-card h4 {
+  margin:0 0 3px; font-size:14px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.lib-card p {
+  color:#aaa; margin:0 0 10px; font-size:12px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.lib-card-actions { display:flex; gap:6px; }
+.lib-card-actions button {
+  flex:1; padding:6px 4px; border-radius:6px;
+  font-size:11px; cursor:pointer; font-weight:600;
+  font-family:Arial,sans-serif; transition:.12s;
+}
+.lib-btn-playlist { background:#1a3d2b; color:#1db954; border:1px solid #1db954 !important; }
+.lib-btn-playlist:hover { background:#1db954; color:#000; }
+.lib-btn-queue { background:#2a2a2a; color:#ccc; border:1px solid #444 !important; }
+.lib-btn-queue:hover { background:#3a3a3a; color:#fff; }
+.lib-btn-preload { background:#1a2a3d; color:#5ba3f5; border:1px solid #2a4a6d !important; }
+.lib-btn-preload:hover { background:#2a4a6d; color:#fff; }
+.lib-btn-preload.loading { color:#aaa; cursor:wait; }
+.lib-btn-preload.ready   { background:#1a3d2b; color:var(--accent); border-color:var(--accent) !important; }
+.lib-preload-bar-wrap {
+  height:3px; background:#2a2a2a; border-radius:2px;
+  margin-top:6px; overflow:hidden; display:none;
+}
+.lib-preload-bar { height:100%; width:0%; background:#5ba3f5; border-radius:2px; transition:width .15s; }
+
+.lib-card.now-playing { outline:2px solid var(--accent); }
+.lib-card.now-playing::after {
+  content:"Now Playing"; position:absolute; top:8px; right:8px;
+  background:var(--accent); color:black; font-size:10px;
+  font-weight:bold; padding:2px 7px; border-radius:10px;
+}
+
+/* ── MODAL OVERLAY ── */
+.atp-overlay {
+  display:none; position:fixed; inset:0;
+  background:rgba(0,0,0,.80); z-index:1000;
+  align-items:center; justify-content:center;
+}
+.atp-overlay.open { display:flex; }
+
+.atp-box {
+  background:#1a1a1a; border-radius:14px;
+  width:min(520px,94vw); max-height:88vh;
+  display:flex; flex-direction:column;
+  border:1px solid #2a2a2a; overflow:hidden;
+}
+
+/* Header */
+.atp-header {
+  padding:18px 20px 14px;
+  border-bottom:1px solid #2a2a2a;
+}
+.atp-header h3 { margin:0 0 4px; font-size:16px; }
+.atp-header p  { margin:0; font-size:12px; color:#777; }
+
+/* Step indicator */
+.atp-steps {
+  display:flex; gap:0; padding:0 20px;
+  border-bottom:1px solid #2a2a2a;
+}
+.atp-step {
+  flex:1; padding:10px 0; text-align:center;
+  font-size:12px; font-weight:700; color:#555;
+  border-bottom:2px solid transparent;
+  transition:.15s;
+}
+.atp-step.active { color:var(--accent); border-bottom-color:var(--accent); }
+.atp-step.done   { color:#1db954; }
+
+/* Body */
+.atp-body { flex:1; overflow:hidden; display:flex; flex-direction:column; }
+
+/* Step panels */
+.atp-panel { display:none; flex-direction:column; flex:1; overflow:hidden; padding:14px 20px; gap:10px; }
+.atp-panel.active { display:flex; }
+
+/* Search */
+.atp-search {
+  padding:9px 12px; background:#252525; color:white;
+  border:1px solid #333; border-radius:8px; font-size:13px;
+  outline:none; width:100%;
+}
+
+/* List */
+.atp-list {
+  overflow-y:auto; flex:1;
+  display:flex; flex-direction:column; gap:3px;
+  min-height:0;
+}
+
+/* Row — LARGE tap targets */
+.atp-row {
+  display:flex; align-items:center; gap:12px;
+  padding:10px 12px; border-radius:9px;
+  background:#252525; cursor:pointer;
+  transition:.12s; user-select:none; flex-shrink:0;
+  border:2px solid transparent;
+}
+.atp-row:hover  { background:#2e2e2e; }
+.atp-row.sel    { background:#1a3d2b; border-color:var(--accent); }
+.atp-row img    { width:40px; height:40px; border-radius:6px; object-fit:cover; flex-shrink:0; }
+.atp-row-info   { flex:1; min-width:0; }
+.atp-row-name   { font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.atp-row-sub    { font-size:11px; color:#aaa; margin-top:1px; }
+
+/* Checkbox circle */
+.atp-chk {
+  width:22px; height:22px; border-radius:50%;
+  border:2px solid #555; display:flex;
+  align-items:center; justify-content:center;
+  font-size:13px; flex-shrink:0; transition:.12s;
+  color:transparent;
+}
+.atp-row.sel .atp-chk {
+  background:var(--accent); border-color:var(--accent); color:#000;
+}
+
+/* Footer */
+.atp-footer {
+  padding:14px 20px; border-top:1px solid #2a2a2a;
+  display:flex; justify-content:space-between; align-items:center; gap:10px;
+}
+.atp-footer-info { font-size:12px; color:#666; }
+.atp-footer-btns { display:flex; gap:8px; }
+.atp-btn {
+  padding:9px 20px; border:none; border-radius:8px;
+  font-size:13px; font-weight:700; cursor:pointer;
+  font-family:Arial,sans-serif; transition:.12s;
+}
+.atp-btn-cancel { background:#252525; color:#aaa; border:1px solid #333; }
+.atp-btn-cancel:hover { background:#333; }
+.atp-btn-next   { background:var(--accent); color:#000; }
+.atp-btn-next:hover:not(:disabled) { background:#1ed760; }
+.atp-btn-next:disabled { opacity:.4; cursor:not-allowed; }
+.atp-btn-back   { background:#252525; color:#aaa; border:1px solid #333; }
+.atp-btn-back:hover { background:#333; }
+</style>
+
+<!-- HEADER -->
+<div class="lib-header">
+  <h2>Welcome, {{ current_user.username }}</h2>
+  <form method="get"
+        onsubmit="loadPage('/library?search='+encodeURIComponent(this.search.value));return false;"
+        style="display:flex;">
+    <input type="text" name="search" value="{{ search }}"
+           placeholder="Search tracks…"
+           style="padding:9px 12px;background:#2a2a2a;color:white;border:1px solid #333;border-radius:6px 0 0 6px;font-size:14px;outline:none;">
+    <button style="padding:9px 14px;background:var(--accent);border:none;border-radius:0 6px 6px 0;cursor:pointer;font-weight:600;color:#000;font-size:13px;">
+      Search
+    </button>
+  </form>
+</div>
+
+<div style="padding:4px 18px 10px 18px;">
+  <h3 style="margin:0 0 14px;font-size:16px;color:#ccc;">All Tracks</h3>
+  <div class="lib-grid" id="lib-grid">
+    {% for t in tracks %}
+    <div class="lib-card"
+         id="lib-card-{{ t.id }}"
+         data-index="{{ loop.index0 }}"
+         data-track-id="{{ t.id }}"
+         onclick="playFromLibrary({{ loop.index0 }});">
+      <img src="{{ url_for('stream.thumbnail', track_id=t.id) }}"
+           onerror="this.src='/static/img/placeholder.png';">
+      <h4>{{ t.name }}</h4>
+      <p>{{ t.artist }}</p>
+      <div class="lib-card-actions" onclick="event.stopPropagation();">
+        <button class="lib-btn-playlist"
+                onclick="openAddModal({{ t.id }}, '{{ t.name|e }}')">
+          + Playlist
         </button>
-    </form>
-</header>
+        <button class="lib-btn-queue"
+                onclick="libAddToQueue({{ loop.index0 }}, this)">
+          + Queue
+        </button>
+      </div>
+      <div class="lib-card-actions" onclick="event.stopPropagation();" style="margin-top:5px;">
+        <button class="lib-btn-preload"
+                id="lib-preload-btn-{{ t.id }}"
+                style="flex:1;"
+                onclick="libDownloadTrack('{{ url_for('stream.stream', track_id=t.id) }}', '{{ url_for('stream.thumbnail', track_id=t.id) }}', {{ t.id }}, {{ loop.index0 }}, '{{ t.name|e }}', '{{ t.artist|e }}', this)">
+          Download
+        </button>
+      </div>
+      <div class="lib-preload-bar-wrap" id="lib-preload-wrap-{{ t.id }}">
+        <div class="lib-preload-bar" id="lib-preload-bar-{{ t.id }}"></div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
 
-<div style="padding:10px 18px 20px 18px;">
-    <h3 style="margin-top:0;">All Tracks</h3>
+<!-- ══════════════════════════════════════
+     TWO-STEP ADD-TO-PLAYLIST MODAL
+══════════════════════════════════════ -->
+<div class="atp-overlay" id="atp-overlay">
+  <div class="atp-box">
 
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:18px;">
+    <!-- Header -->
+    <div class="atp-header">
+      <h3 id="atp-title">Add to Playlist</h3>
+      <p id="atp-sub">Step 1: choose tracks &rarr; Step 2: choose playlists</p>
+    </div>
 
-        {% for t in tracks %}
-        <div style="background:#1e1e1e;padding:12px;border-radius:10px;cursor:pointer;transition:.15s;"
-             onmouseover="this.style.background='#252525';"
-             onmouseout="this.style.background='#1e1e1e';"
-             onclick="playFromLibrary({{ loop.index0 }});">
+    <!-- Step tabs -->
+    <div class="atp-steps">
+      <div class="atp-step active" id="step-tab-1">1 &nbsp;Select Tracks</div>
+      <div class="atp-step"        id="step-tab-2">2 &nbsp;Select Playlists</div>
+    </div>
 
-            <img
-                src="{{ url_for('stream.thumbnail', track_id=t.id) }}"
-                onerror="this.style.display='none';"
-                style="width:100%;height:180px;border-radius:8px;object-fit:cover;display:block;margin-bottom:8px;"
-            >
+    <div class="atp-body">
 
-            <h4 style="margin:0 0 4px;font-size:15px;">{{ t.name }}</h4>
-            <p style="color:#aaa;margin:0 0 10px;font-size:12px;">{{ t.artist }}</p>
+      <!-- STEP 1: tracks -->
+      <div class="atp-panel active" id="atp-step-1">
+        <input class="atp-search" type="text"
+               placeholder="Search tracks…"
+               oninput="atpFilterTracks(this.value)"
+               id="atp-track-search">
+        <div class="atp-list" id="atp-track-list"></div>
+      </div>
 
-            <select
-                onchange="
-                    if (this.value) {
-                        window.location.href = '/playlist/' + this.value + '/add/{{ t.id }}';
-                    }
-                    event.stopPropagation();
-                "
-                style="width:100%;padding:6px;background:#222;color:white;border:none;border-radius:6px;font-size:12px;"
-            >
-                <option value="">Add to playlist…</option>
-                {% for p in playlists %}
-                    <option value="{{ p.id }}">{{ p.name }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        {% endfor %}
+      <!-- STEP 2: playlists -->
+      <div class="atp-panel" id="atp-step-2">
+        <div class="atp-list" id="atp-pl-list"></div>
+      </div>
 
     </div>
+
+    <!-- Footer -->
+    <div class="atp-footer">
+      <div class="atp-footer-info" id="atp-footer-info">0 tracks selected</div>
+      <div class="atp-footer-btns">
+        <button class="atp-btn atp-btn-cancel" id="atp-btn-cancel" onclick="atpClose()">Cancel</button>
+        <button class="atp-btn atp-btn-back"   id="atp-btn-back"   onclick="atpBack()" style="display:none;">Back</button>
+        <button class="atp-btn atp-btn-next"   id="atp-btn-next"   onclick="atpNext()" disabled>Next</button>
+      </div>
+    </div>
+
+  </div>
 </div>
 
 <script>
-// library queue for global player
+/* ── LIBRARY TRACKS ── */
 window.tracks = [
-    {% for t in tracks %}
-    {
-        file: "{{ url_for('stream.stream', track_id=t.id) }}",
-        name: "{{ t.name|e }}",
-        artist: "{{ t.artist|e }}",
-        thumb: "{{ url_for('stream.thumbnail', track_id=t.id) }}"
+  {% for t in tracks %}
+  {
+    file:   "{{ url_for('stream.stream',     track_id=t.id) }}",
+    name:   "{{ t.name|e }}",
+    artist: "{{ t.artist|e }}",
+    thumb:  "{{ url_for('stream.thumbnail', track_id=t.id) }}",
+    id:     {{ t.id }}
+  }{% if not loop.last %},{% endif %}
+  {% endfor %}
+];
+window.currentIndex = 0;
+// Sync state.tracks so player uses this page's tracks
+if (typeof state !== 'undefined') {
+  state.tracks = window.tracks.slice();
+  state.index  = 0;
+}
 
-    }{% if not loop.last %},{% endif %}
-    {% endfor %}
+const libPlaylists = [
+  {% for p in playlists %}
+  {
+    id:    {{ p.id }},
+    name:  "{{ p.name|e }}",
+    thumb: "{% if p.thumb_track_id %}{{ url_for('stream.thumbnail', track_id=p.thumb_track_id) }}{% else %}/static/img/placeholder.png{% endif %}"
+  }{% if not loop.last %},{% endif %}
+  {% endfor %}
 ];
 
-window.currentIndex = 0;
-
+/* ── PLAYBACK ── */
 window.playFromLibrary = function(idx) {
-    window.currentIndex = idx;
+  if (window._metaHeld) {
     const t = window.tracks[idx];
-    playTrack(t.file, t.name, t.artist, t.thumb);
+    if (t) toggleBatchCard(t.id);
+    return;
+  }
+  if (!window.tracks[idx]) return;
+  window.currentIndex = idx;
+  const t = window.tracks[idx];
+  playTrack(t.file, t.name, t.artist, t.thumb);
+  highlightLibCard(idx);
 };
+
+function highlightLibCard(idx) {
+  document.querySelectorAll('.lib-card').forEach(c => c.classList.remove('now-playing'));
+  const c = document.querySelector(`.lib-card[data-index="${idx}"]`);
+  if (c) c.classList.add('now-playing');
+}
+setInterval(() => {
+  const title = document.getElementById('p-title')?.textContent;
+  if (!title || title === 'Nothing Playing') return;
+  const idx = window.tracks.findIndex(t => t.name === title);
+  if (idx >= 0) highlightLibCard(idx);
+}, 1500);
+
+/* ── QUEUE ── */
+window.libAddToQueue = function(idx, btn) {
+  const t = window.tracks[idx];
+  if (!t) return;
+  if (typeof window.queue !== 'undefined') {
+    window.queue.push({...t});
+    if (typeof renderQueue === 'function') renderQueue();
+  }
+  const orig = btn.textContent;
+  btn.textContent = 'Added';
+  btn.style.background = '#1a3d2b'; btn.style.color = '#1db954';
+  setTimeout(() => { btn.textContent = orig; btn.style.background = ''; btn.style.color = ''; }, 1200);
+};
+
+/* ══════════════════════════════════════
+   TWO-STEP MODAL STATE
+══════════════════════════════════════ */
+let atpStep        = 1;
+let atpSelTracks   = new Set();   // track IDs
+let atpSelPls      = new Set();   // playlist IDs
+let atpFiltered    = window.tracks.slice();
+
+/* Open from a single "+ Playlist" button — pre-select that track */
+window.openAddModal = function(trackId, trackName) {
+  atpSelTracks = new Set([trackId]);
+  atpSelPls    = new Set();
+  atpStep      = 1;
+  document.getElementById('atp-title').textContent = `Add "${trackName}"`;
+  _atpRender();
+  document.getElementById('atp-overlay').classList.add('open');
+};
+
+function atpClose() {
+  document.getElementById('atp-overlay').classList.remove('open');
+  atpSelTracks = new Set();
+  atpSelPls    = new Set();
+  atpStep = 1;
+}
+
+function atpNext() {
+  if (atpStep === 1) {
+    if (!atpSelTracks.size) return;
+    atpStep = 2;
+    _atpRender();
+  } else {
+    // Step 2 confirm
+    _atpConfirm();
+  }
+}
+
+function atpBack() {
+  atpStep = 1;
+  _atpRender();
+}
+
+function _atpRender() {
+  /* Step tabs */
+  document.getElementById('step-tab-1').className = 'atp-step' + (atpStep === 1 ? ' active' : ' done');
+  document.getElementById('step-tab-2').className = 'atp-step' + (atpStep === 2 ? ' active' : '');
+
+  /* Panels */
+  document.getElementById('atp-step-1').classList.toggle('active', atpStep === 1);
+  document.getElementById('atp-step-2').classList.toggle('active', atpStep === 2);
+
+  /* Buttons */
+  document.getElementById('atp-btn-back').style.display = atpStep === 2 ? 'inline-flex' : 'none';
+
+  const nextBtn = document.getElementById('atp-btn-next');
+  if (atpStep === 1) {
+    nextBtn.textContent = 'Next →';
+    nextBtn.disabled    = atpSelTracks.size === 0;
+    _atpUpdateFooter();
+    _atpRenderTracks(atpFiltered);
+  } else {
+    nextBtn.textContent = 'Add';
+    nextBtn.disabled    = atpSelPls.size === 0;
+    _atpUpdateFooter();
+    _atpRenderPlaylists();
+  }
+}
+
+function _atpUpdateFooter() {
+  const el = document.getElementById('atp-footer-info');
+  if (atpStep === 1) {
+    el.textContent = atpSelTracks.size
+      ? `${atpSelTracks.size} track${atpSelTracks.size > 1 ? 's' : ''} selected`
+      : 'Select at least one track';
+  } else {
+    el.textContent = atpSelPls.size
+      ? `Adding ${atpSelTracks.size} track${atpSelTracks.size > 1 ? 's' : ''} to ${atpSelPls.size} playlist${atpSelPls.size > 1 ? 's' : ''}`
+      : 'Select at least one playlist';
+  }
+}
+
+/* ── Render track list ── */
+function _atpRenderTracks(list) {
+  const el = document.getElementById('atp-track-list');
+  if (!list.length) {
+    el.innerHTML = '<div style="color:#555;padding:24px;text-align:center;font-size:13px;">No tracks found</div>';
+    return;
+  }
+  el.innerHTML = list.map(t => `
+    <div class="atp-row ${atpSelTracks.has(t.id) ? 'sel' : ''}"
+         data-id="${t.id}"
+         onclick="atpToggleTrack(${t.id}, this)">
+      <img src="${t.thumb}" onerror="this.src='/static/img/placeholder.png'">
+      <div class="atp-row-info">
+        <div class="atp-row-name">${t.name}</div>
+        <div class="atp-row-sub">${t.artist || 'Unknown'}</div>
+      </div>
+      <div class="atp-chk">${atpSelTracks.has(t.id) ? '✓' : ''}</div>
+    </div>`).join('');
+}
+
+function atpFilterTracks(q) {
+  const lq = q.toLowerCase();
+  atpFiltered = window.tracks.filter(t =>
+    t.name.toLowerCase().includes(lq) || (t.artist || '').toLowerCase().includes(lq)
+  );
+  _atpRenderTracks(atpFiltered);
+}
+
+function atpToggleTrack(id, el) {
+  if (atpSelTracks.has(id)) {
+    atpSelTracks.delete(id);
+    el.classList.remove('sel');
+    el.querySelector('.atp-chk').textContent = '';
+  } else {
+    atpSelTracks.add(id);
+    el.classList.add('sel');
+    el.querySelector('.atp-chk').textContent = '✓';
+  }
+  document.getElementById('atp-btn-next').disabled = atpSelTracks.size === 0;
+  _atpUpdateFooter();
+}
+
+/* ── Render playlist list ── */
+function _atpRenderPlaylists() {
+  const el = document.getElementById('atp-pl-list');
+  if (!libPlaylists.length) {
+    el.innerHTML = '<div style="color:#555;padding:24px;text-align:center;font-size:13px;">No playlists yet — create one in the sidebar first.</div>';
+    return;
+  }
+  el.innerHTML = libPlaylists.map(p => `
+    <div class="atp-row ${atpSelPls.has(p.id) ? 'sel' : ''}"
+         data-id="${p.id}"
+         onclick="atpTogglePl(${p.id}, this)">
+      <img src="${p.thumb}" onerror="this.src='/static/img/placeholder.png'">
+      <div class="atp-row-info">
+        <div class="atp-row-name">${p.name}</div>
+      </div>
+      <div class="atp-chk">${atpSelPls.has(p.id) ? '✓' : ''}</div>
+    </div>`).join('');
+}
+
+function atpTogglePl(id, el) {
+  if (atpSelPls.has(id)) {
+    atpSelPls.delete(id);
+    el.classList.remove('sel');
+    el.querySelector('.atp-chk').textContent = '';
+  } else {
+    atpSelPls.add(id);
+    el.classList.add('sel');
+    el.querySelector('.atp-chk').textContent = '✓';
+  }
+  document.getElementById('atp-btn-next').disabled = atpSelPls.size === 0;
+  _atpUpdateFooter();
+}
+
+/* ── Confirm: add all selected tracks to all selected playlists ── */
+async function _atpConfirm() {
+  const btn = document.getElementById('atp-btn-next');
+  btn.textContent = 'Adding…'; btn.disabled = true;
+
+  const trackIds = [...atpSelTracks];
+  const results  = await Promise.all([...atpSelPls].map(plId =>
+    fetch(`/playlist/${plId}/add_bulk`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ track_ids: trackIds })
+    })
+  ));
+
+  const allOk = results.every(r => r.ok);
+  atpClose();
+
+  if (allOk) {
+    trackIds.forEach(id => {
+      const card = document.querySelector(`.lib-card[data-track-id="${id}"]`);
+      if (card) {
+        card.style.outline = '2px solid var(--accent)';
+        setTimeout(() => card.style.outline = '', 1800);
+      }
+    });
+  } else {
+    alert('Some items failed to add — please try again');
+  }
+}
+
+/* Close on backdrop click */
+document.getElementById('atp-overlay').addEventListener('click', e => {
+  if (e.target.id === 'atp-overlay') atpClose();
+});
+
+/* ── DOWNLOAD TRACK (home page) ── */
+window.libDownloadTrack = function(audioUrl, thumbUrl, trackId, trackIdx, name, artist, btn) {
+  if (typeof OfflineManager === 'undefined') {
+    alert('Offline support not available — make sure you are on HTTPS');
+    return;
+  }
+  if (OfflineManager.isDownloaded(trackId)) {
+    loadPage('/offline');
+    return;
+  }
+
+  if (!confirm(`Download "${name}" for offline listening?\n\nNote: Downloads are stored on this device only and do not sync across devices.`)) {
+    return;
+  }
+
+  const barWrap = document.getElementById(`lib-preload-wrap-${trackId}`);
+  const bar     = document.getElementById(`lib-preload-bar-${trackId}`);
+  if (barWrap) barWrap.style.display = 'block';
+  btn.textContent = '0%';
+  btn.classList.add('loading');
+  btn.disabled = true;
+
+  OfflineManager.download(trackId, audioUrl, thumbUrl,
+    { name, artist },
+    {
+      onProgress: (pct, received, total) => {
+        btn.textContent = total ? `${pct}%` : `${Math.round(received/1024)}kb`;
+        if (bar && total) bar.style.width = pct + '%';
+      },
+      onComplete: () => {
+        btn.textContent = 'Downloaded';
+        btn.classList.remove('loading');
+        btn.classList.add('ready');
+        btn.disabled = false;
+        if (bar) { bar.style.width = '100%'; bar.style.background = 'var(--accent)'; }
+      },
+      onError: () => {
+        btn.textContent = 'Retry';
+        btn.classList.remove('loading');
+        btn.disabled = false;
+        if (barWrap) barWrap.style.display = 'none';
+      }
+    }
+  );
+};
+
+/* Mark already-downloaded on load */
+setTimeout(() => {
+  if (typeof OfflineManager === 'undefined') return;
+  window.tracks.forEach(t => {
+    if (OfflineManager.isDownloaded(t.id)) {
+      const btn = document.getElementById(`lib-preload-btn-${t.id}`);
+      if (btn) { btn.textContent = 'Downloaded'; btn.classList.add('ready'); }
+    }
+  });
+}, 800);
 </script>

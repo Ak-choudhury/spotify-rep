@@ -5,3 +5,4 @@ Werkzeug==2.3.7
 APScheduler==3.10.4
 mutagen
 gevent
+mutagen

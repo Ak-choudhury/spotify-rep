@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Shared Playlist – {{ playlist.name }}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+:root { --accent:#1db954; --bg:#121212; --muted:#b3b3b3; }
+*, *::before, *::after { box-sizing:border-box; }
+body {
+  margin:0; background:var(--bg); color:#fff;
+  font-family:Arial,sans-serif; min-height:100vh;
+}
+.container { max-width:860px; margin:0 auto; padding:32px 20px 80px; }
+.banner {
+  background:#1e1e1e;
+  border-radius:12px;
+  padding:24px;
+  margin-bottom:28px;
+  display:flex;
+  gap:20px;
+  align-items:center;
+  flex-wrap:wrap;
+}
+.banner-info h1 { margin:0 0 6px; font-size:24px; }
+.banner-info p  { margin:0; color:var(--muted); font-size:14px; }
+.banner-actions { margin-left:auto; display:flex; gap:10px; flex-wrap:wrap; }
+.btn-save {
+  padding:10px 20px;
+  background:var(--accent);
+  color:black;
+  border:none;
+  border-radius:8px;
+  font-size:14px;
+  font-weight:bold;
+  cursor:pointer;
+  text-decoration:none;
+  display:inline-block;
+}
+.btn-save:hover { background:#1ed760; }
+.btn-login {
+  padding:10px 20px;
+  background:#2a2a2a;
+  color:white;
+  border:none;
+  border-radius:8px;
+  font-size:14px;
+  font-weight:bold;
+  cursor:pointer;
+  text-decoration:none;
+  display:inline-block;
+}
+
+/* Track grid */
+.grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(170px,1fr));
+  gap:16px;
+}
+.card {
+  background:#1e1e1e;
+  padding:12px;
+  border-radius:10px;
+  cursor:pointer;
+  transition:.15s;
+}
+.card:hover { background:#252525; }
+.card img {
+  width:100%; height:155px;
+  border-radius:8px; object-fit:cover;
+  display:block; margin-bottom:8px;
+}
+.card h4 {
+  margin:0 0 3px; font-size:14px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.card p {
+  color:var(--muted); margin:0; font-size:12px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.card.now-playing { outline:2px solid var(--accent); }
+
+/* Mini player */
+#mini-player {
+  position:fixed; bottom:0; left:0; right:0;
+  background:#181818;
+  border-top:1px solid #2a2a2a;
+  padding:10px 20px;
+  display:flex; align-items:center; gap:12px;
+  flex-wrap:wrap; z-index:100;
+}
+#mp-thumb { width:46px; height:46px; border-radius:7px; object-fit:cover; }
+#mp-info { flex:1; min-width:0; }
+#mp-title { font-size:14px; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#mp-artist { font-size:11px; color:var(--muted); }
+.mp-ctrl {
+  width:36px; height:36px; border-radius:50%;
+  background:transparent; border:none; color:#ccc;
+  font-size:15px; cursor:pointer; display:flex;
+  align-items:center; justify-content:center; transition:.15s;
+}
+.mp-ctrl:hover { color:#fff; background:rgba(255,255,255,.08); }
+#mp-play {
+  width:42px; height:42px;
+  background:var(--accent); color:black; font-size:17px;
+}
+#mp-play:hover { background:#1ed760; }
+#mp-prog-row { width:100%; display:flex; align-items:center; gap:10px; order:10; }
+#mp-prog-wrap {
+  flex:1; height:4px; background:#3a3a3a;
+  border-radius:5px; cursor:pointer; position:relative;
+}
+#mp-prog-wrap:hover { height:6px; }
+#mp-prog { height:100%; background:var(--accent); width:0; border-radius:5px; pointer-events:none; }
+.mp-time { font-size:11px; color:var(--muted); min-width:34px; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="banner">
+    <div class="banner-info">
+      <h1>🎵 {{ playlist.name }}</h1>
+      <p>{{ tracks|length }} track{{ 's' if tracks|length != 1 else '' }} · Shared playlist</p>
+    </div>
+    <div class="banner-actions">
+      {% if current_user.is_authenticated %}
+        <form method="post" action="/playlist/shared/{{ token }}/save" style="margin:0;">
+          <button type="submit" class="btn-save">💾 Save to My Library</button>
+        </form>
+      {% else %}
+        <a href="/login" class="btn-login">Log in to save</a>
+      {% endif %}
+      <button class="btn-save" style="background:#2a2a2a;color:white;"
+              onclick="playAll()">▶ Play All</button>
+    </div>
+  </div>
+
+  <div class="grid" id="track-grid">
+    {% for t in tracks %}
+    <div class="card" data-index="{{ loop.index0 }}"
+         onclick="playFrom({{ loop.index0 }})">
+      <img src="{{ url_for('stream.thumbnail', track_id=t.id) }}"
+           onerror="this.src='/static/img/placeholder.png'">
+      <h4>{{ t.name }}</h4>
+      <p>{{ t.artist }}</p>
+    </div>
+    {% endfor %}
+  </div>
+
+  {% if not tracks %}
+  <div style="text-align:center;color:#555;padding:60px 20px;">
+    <p style="font-size:40px;">🎵</p>
+    <p>This playlist has no tracks yet.</p>
+  </div>
+  {% endif %}
+</div>
+
+<!-- MINI PLAYER -->
+<div id="mini-player">
+  <img id="mp-thumb" src="/static/img/placeholder.png">
+  <div id="mp-info">
+    <div id="mp-title">Nothing Playing</div>
+    <div id="mp-artist">—</div>
+  </div>
+  <div style="display:flex;gap:6px;align-items:center;">
+    <button class="mp-ctrl" id="mp-prev">⏮</button>
+    <button class="mp-ctrl" id="mp-play">▶</button>
+    <button class="mp-ctrl" id="mp-next">⏭</button>
+  </div>
+  <div id="mp-prog-row">
+    <span class="mp-time" id="mp-time">0:00</span>
+    <div id="mp-prog-wrap"><div id="mp-prog"></div></div>
+    <span class="mp-time" style="text-align:right;" id="mp-dur">0:00</span>
+  </div>
+</div>
+
+<audio id="mp-audio"></audio>
+
+<script>
+const tracks = [
+  {% for t in tracks %}
+  {
+    file:   "{{ url_for('stream.stream',     track_id=t.id) }}",
+    name:   "{{ t.name|e }}",
+    artist: "{{ t.artist|e }}",
+    thumb:  "{{ url_for('stream.thumbnail', track_id=t.id) }}"
+  }{% if not loop.last %},{% endif %}
+  {% endfor %}
+];
+
+const audio  = document.getElementById('mp-audio');
+const playB  = document.getElementById('mp-play');
+let cur = 0;
+
+function playFrom(i) {
+  cur = i;
+  const t = tracks[i];
+  audio.src = t.file;
+  audio.play();
+  document.getElementById('mp-title').textContent  = t.name;
+  document.getElementById('mp-artist').textContent = t.artist;
+  document.getElementById('mp-thumb').src          = t.thumb || '/static/img/placeholder.png';
+  playB.textContent = '⏸';
+  document.querySelectorAll('.card').forEach(c => c.classList.remove('now-playing'));
+  const card = document.querySelector(`.card[data-index="${i}"]`);
+  if (card) card.classList.add('now-playing');
+}
+
+function playAll() { if (tracks.length) playFrom(0); }
+
+playB.onclick = () => {
+  if (audio.paused) { audio.play(); playB.textContent = '⏸'; }
+  else { audio.pause(); playB.textContent = '▶'; }
+};
+document.getElementById('mp-prev').onclick = () => playFrom((cur - 1 + tracks.length) % tracks.length);
+document.getElementById('mp-next').onclick = () => playFrom((cur + 1) % tracks.length);
+audio.onended = () => playFrom((cur + 1) % tracks.length);
+audio.onplay  = () => playB.textContent = '⏸';
+audio.onpause = () => playB.textContent = '▶';
+
+const wrap = document.getElementById('mp-prog-wrap');
+wrap.addEventListener('click', e => {
+  if (!audio.duration) return;
+  const r = wrap.getBoundingClientRect();
+  audio.currentTime = ((e.clientX - r.left) / r.width) * audio.duration;
+});
+const fmt = s => { if(isNaN(s))return'0:00'; return `${Math.floor(s/60)}:${Math.floor(s%60).toString().padStart(2,'0')}`; };
+audio.ontimeupdate = () => {
+  if (!audio.duration) return;
+  document.getElementById('mp-prog').style.width = (audio.currentTime/audio.duration*100)+'%';
+  document.getElementById('mp-time').textContent = fmt(audio.currentTime);
+};
+audio.onloadedmetadata = () => { document.getElementById('mp-dur').textContent = fmt(audio.duration); };
+</script>
+
+</body>
+</html>

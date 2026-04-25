@@ -21,6 +21,7 @@ class User(UserMixin, db.Model):
     # Password reset
     reset_token           = db.Column(db.String(100), unique=True, nullable=True)
     reset_token_expiry    = db.Column(db.DateTime, nullable=True)
+    last_seen             = db.Column(db.DateTime, nullable=True)
 
     # ── helpers ──────────────────────────────────────────────
     def generate_confirm_token(self):
