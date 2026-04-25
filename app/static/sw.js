@@ -14,9 +14,6 @@ const STORE_META  = 'meta';
 
 /* Pages and assets to cache for offline app shell */
 const SHELL_URLS = [
-  '/',
-  '/library',
-  '/offline',
   '/static/js/offline.js',
   '/static/img/placeholder.png',
   '/static/manifest.json',
