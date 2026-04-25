@@ -1,16 +1,28 @@
 /* ============================================================
-   Quran Player — Service Worker
-   Handles offline audio + thumbnail caching via IndexedDB
+   Quran Player — Service Worker v2
+   - Caches app shell for full offline support
+   - Serves downloaded audio/thumbnails from IndexedDB
    ============================================================ */
 
-const SW_VERSION = 'v1';
-const DB_NAME    = 'quran-offline';
-const DB_VERSION = 1;
-const STORE_AUDIO  = 'audio';
-const STORE_THUMBS = 'thumbs';
-const STORE_META   = 'meta';
+const SW_VERSION  = 'v2';
+const CACHE_NAME  = 'quran-shell-v2';
+const DB_NAME     = 'quran-offline';
+const DB_VERSION  = 1;
+const STORE_AUDIO = 'audio';
+const STORE_THUMBS= 'thumbs';
+const STORE_META  = 'meta';
 
-/* ── Open IndexedDB ── */
+/* Pages and assets to cache for offline app shell */
+const SHELL_URLS = [
+  '/',
+  '/library',
+  '/offline',
+  '/static/js/offline.js',
+  '/static/img/placeholder.png',
+  '/static/manifest.json',
+];
+
+/* ── IndexedDB helpers ── */
 function openDB() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
@@ -34,48 +46,90 @@ function dbGet(db, store, key) {
   });
 }
 
-/* ── Intercept fetch ── */
-self.addEventListener('fetch', event => {
-  const url = event.request.url;
-
-  // Only intercept stream and thumbnail requests
-  const isAudio = url.includes('/stream/audio/') || url.includes('/stream/stream/');
-  const isThumb = url.includes('/stream/thumbnail/');
-
-  if (!isAudio && !isThumb) return;
-
-  // Extract track ID from URL
-  const parts   = url.split('/');
-  const trackId = parts[parts.length - 1].split('?')[0];
-  const store   = isAudio ? STORE_AUDIO : STORE_THUMBS;
-
-  event.respondWith(
-    openDB().then(db => dbGet(db, store, trackId)).then(blob => {
-      if (blob) {
-        // Serve from IndexedDB
-        return new Response(blob, {
-          headers: {
-            'Content-Type': isAudio ? 'audio/mpeg' : 'image/jpeg',
-            'Content-Length': blob.size,
-            'X-Served-By': 'ServiceWorker'
-          }
-        });
-      }
-      // Not cached — fetch from network
-      return fetch(event.request);
-    }).catch(() => fetch(event.request))
+/* ── Install: cache app shell ── */
+self.addEventListener('install', e => {
+  e.waitUntil(
+    caches.open(CACHE_NAME).then(cache => {
+      return Promise.allSettled(
+        SHELL_URLS.map(url => cache.add(url).catch(err => console.warn('Cache miss:', url, err)))
+      );
+    }).then(() => self.skipWaiting())
   );
 });
 
-/* ── Message handler (download commands from page) ── */
+/* ── Activate: clean old caches ── */
+self.addEventListener('activate', e => {
+  e.waitUntil(
+    caches.keys().then(keys =>
+      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
+    ).then(() => self.clients.claim())
+  );
+});
+
+/* ── Fetch: serve from IDB or cache or network ── */
+self.addEventListener('fetch', event => {
+  const url = event.request.url;
+
+  const isAudio = url.includes('/stream/stream/') || url.includes('/stream/audio/');
+  const isThumb = url.includes('/stream/thumbnail/');
+
+  /* Audio/thumbnail — check IndexedDB first */
+  if (isAudio || isThumb) {
+    const parts   = url.split('/');
+    const trackId = parts[parts.length - 1].split('?')[0];
+    const store   = isAudio ? STORE_AUDIO : STORE_THUMBS;
+
+    event.respondWith(
+      openDB().then(db => dbGet(db, store, trackId)).then(blob => {
+        if (blob) {
+          return new Response(blob, {
+            headers: {
+              'Content-Type': isAudio ? 'audio/mpeg' : 'image/jpeg',
+              'Content-Length': blob.size,
+              'X-Served-By': 'ServiceWorker'
+            }
+          });
+        }
+        return fetch(event.request);
+      }).catch(() => fetch(event.request))
+    );
+    return;
+  }
+
+  /* HTML pages — network first, fall back to cache */
+  if (event.request.mode === 'navigate' || event.request.headers.get('accept')?.includes('text/html')) {
+    event.respondWith(
+      fetch(event.request)
+        .then(res => {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+          return res;
+        })
+        .catch(() => caches.match(event.request).then(r => r || caches.match('/')))
+    );
+    return;
+  }
+
+  /* Static assets — cache first, network fallback */
+  if (url.includes('/static/')) {
+    event.respondWith(
+      caches.match(event.request).then(r => r || fetch(event.request).then(res => {
+        const clone = res.clone();
+        caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+        return res;
+      }))
+    );
+    return;
+  }
+});
+
+/* ── Message handler ── */
 self.addEventListener('message', async event => {
   const { type, trackId, audioUrl, thumbUrl } = event.data;
 
   if (type === 'DOWNLOAD_TRACK') {
     try {
       const db = await openDB();
-
-      // Fetch audio with progress reporting
       const audioRes = await fetch(audioUrl);
       const total    = parseInt(audioRes.headers.get('Content-Length') || '0');
       const reader   = audioRes.body.getReader();
@@ -92,19 +146,17 @@ self.addEventListener('message', async event => {
       }
 
       const audioBlob = new Blob(chunks, { type: 'audio/mpeg' });
-
-      // Fetch thumbnail
-      let thumbBlob = null;
+      let thumbBlob   = null;
       try {
-        const thumbRes = await fetch(thumbUrl);
-        thumbBlob = await thumbRes.blob();
+        const tr = await fetch(thumbUrl);
+        if (tr.ok) thumbBlob = await tr.blob();
       } catch(e) {}
 
-      // Store in IndexedDB
       await new Promise((res, rej) => {
-        const tx = db.transaction([STORE_AUDIO, STORE_THUMBS, STORE_META], 'readwrite');
-        tx.objectStore(STORE_AUDIO).put(audioBlob, String(trackId));
-        if (thumbBlob) tx.objectStore(STORE_THUMBS).put(thumbBlob, String(trackId));
+        const stores = ['audio', 'thumbs', 'meta'];
+        const tx = db.transaction(stores, 'readwrite');
+        tx.objectStore('audio').put(audioBlob, String(trackId));
+        if (thumbBlob) tx.objectStore('thumbs').put(thumbBlob, String(trackId));
         tx.oncomplete = res;
         tx.onerror    = rej;
       });
@@ -120,9 +172,9 @@ self.addEventListener('message', async event => {
     try {
       const db = await openDB();
       await new Promise((res, rej) => {
-        const tx = db.transaction([STORE_AUDIO, STORE_THUMBS], 'readwrite');
-        tx.objectStore(STORE_AUDIO).delete(String(trackId));
-        tx.objectStore(STORE_THUMBS).delete(String(trackId));
+        const tx = db.transaction(['audio', 'thumbs'], 'readwrite');
+        tx.objectStore('audio').delete(String(trackId));
+        tx.objectStore('thumbs').delete(String(trackId));
         tx.oncomplete = res;
         tx.onerror    = rej;
       });
@@ -136,8 +188,8 @@ self.addEventListener('message', async event => {
     try {
       const db   = await openDB();
       const keys = await new Promise((res, rej) => {
-        const tx  = db.transaction(STORE_AUDIO, 'readonly');
-        const req = tx.objectStore(STORE_AUDIO).getAllKeys();
+        const tx  = db.transaction('audio', 'readonly');
+        const req = tx.objectStore('audio').getAllKeys();
         req.onsuccess = e => res(e.target.result);
         req.onerror   = e => rej(e.target.error);
       });
@@ -147,6 +199,3 @@ self.addEventListener('message', async event => {
     }
   }
 });
-
-self.addEventListener('install',  () => self.skipWaiting());
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
