@@ -243,7 +243,7 @@ window.offlineAddToQueue = function(idx) {
   }
 }
 
-async window.deleteOfflineTrack = async function(trackId, btn) {
+window.deleteOfflineTrack = async function(trackId, btn) {
   if (!confirm('Remove this track from offline storage?')) return;
   btn.disabled = true;
   OfflineManager.deleteTrack(trackId);
@@ -259,7 +259,7 @@ async window.deleteOfflineTrack = async function(trackId, btn) {
   _showStorageInfo();
 }
 
-async window.clearAllOffline = async function() {
+window.clearAllOffline = async function() {
   if (!confirm('Remove ALL downloaded tracks?')) return;
   const meta = await OfflineManager.getDownloadedTracks();
   for (const trackId of Object.keys(meta)) {
