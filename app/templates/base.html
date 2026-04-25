@@ -713,6 +713,86 @@ function loadPage(url) {
     });
 }
 
+/* ================= OFFLINE FALLBACK ================= */
+async function renderOfflinePageDirectly() {
+  const contentEl = document.getElementById("content");
+  contentEl.innerHTML = `
+    <div style="padding:18px;">
+      <div style="background:#1e1e1e;padding:14px 18px;border-radius:10px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div>
+          <h2 style="margin:0;font-size:20px;">Downloaded Tracks</h2>
+          <p id="offline-track-count" style="margin:4px 0 0;color:#aaa;font-size:13px;">Loading...</p>
+        </div>
+        <button onclick="window.playAllOffline()"
+          style="padding:8px 16px;background:var(--accent);color:#000;border:none;border-radius:8px;font-weight:700;cursor:pointer;">
+          Play All
+        </button>
+      </div>
+      <div style="background:#1a1a2e;border:1px solid #2a2a4a;border-radius:8px;padding:10px 16px;margin-bottom:14px;font-size:12px;color:#8888bb;">
+        Downloads are stored on this device only and do not sync across devices.
+      </div>
+      <div id="offline-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:18px;"></div>
+    </div>`;
+  contentEl.scrollTop = 0;
+  window.scrollTo(0, 0);
+
+  // Load tracks from IndexedDB directly
+  const meta = await OfflineManager.getDownloadedTracks();
+  const ids = Object.keys(meta);
+  const countEl = document.getElementById('offline-track-count');
+  const grid = document.getElementById('offline-grid');
+
+  if (!ids.length) {
+    if (countEl) countEl.textContent = '0 tracks downloaded';
+    grid.innerHTML = '<div style="text-align:center;color:#555;padding:60px 20px;grid-column:1/-1;"><p style="font-size:40px;">📥</p><p>No downloaded tracks</p></div>';
+    return;
+  }
+
+  if (countEl) countEl.textContent = ids.length + ' track' + (ids.length !== 1 ? 's' : '') + ' downloaded';
+
+  window.offlineTracks = [];
+  for (const [trackId, m] of Object.entries(meta)) {
+    const idx = window.offlineTracks.length;
+    window.offlineTracks.push({ id: parseInt(trackId), file: '/stream/stream/' + trackId, name: m.name, artist: m.artist || 'Unknown', thumb: '/stream/thumbnail/' + trackId });
+    const card = document.createElement('div');
+    card.style.cssText = 'background:#1e1e1e;padding:12px;border-radius:10px;cursor:pointer;';
+    card.innerHTML = `
+      <img src="/stream/thumbnail/${trackId}" onerror="this.src='/static/img/placeholder.png'"
+           style="width:100%;height:160px;border-radius:8px;object-fit:cover;display:block;margin-bottom:8px;">
+      <h4 style="margin:0 0 3px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.name}</h4>
+      <p style="color:#aaa;margin:0 0 10px;font-size:12px;">${m.artist || 'Unknown'}</p>
+      <div style="display:flex;gap:6px;">
+        <button onclick="playOfflineTrackDirect(${idx})"
+          style="flex:1;padding:6px;background:#1a3d2b;color:var(--accent);border:1px solid var(--accent);border-radius:6px;cursor:pointer;font-weight:600;">Play</button>
+        <button onclick="queueOfflineTrackDirect(${idx})"
+          style="flex:1;padding:6px;background:#2a2a2a;color:#ccc;border:1px solid #444;border-radius:6px;cursor:pointer;font-weight:600;">+ Queue</button>
+      </div>`;
+    grid.appendChild(card);
+  }
+
+  window.playOfflineTrackDirect = function(idx) {
+    const t = window.offlineTracks[idx];
+    if (!t) return;
+    state.tracks = window.offlineTracks.slice();
+    state.index  = idx;
+    playTrackAt(idx);
+  };
+  window.queueOfflineTrackDirect = function(idx) {
+    const t = window.offlineTracks[idx];
+    if (!t) return;
+    if (typeof window.queue !== 'undefined') {
+      window.queue.push({...t});
+      if (typeof renderQueue === 'function') renderQueue();
+    }
+  };
+  window.playAllOffline = function() {
+    if (!window.offlineTracks.length) return;
+    state.tracks = window.offlineTracks.slice();
+    state.index  = 0;
+    playTrackAt(0);
+  };
+}
+
 /* ================= SIDEBAR EVENTS ================= */
 document.getElementById("playlist-container")
   .addEventListener("click", e => {
