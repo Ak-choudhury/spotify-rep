@@ -564,6 +564,8 @@ window.addToQueue = function(trackIndex) {
 };
 
 function renderQueue() {
+  // Sync with global queue panel in player bar
+  if (typeof renderGlobalQueue === 'function') renderGlobalQueue();
   const list = document.getElementById('queue-list');
   if (!list) return;
   if (!window.queue.length) {
