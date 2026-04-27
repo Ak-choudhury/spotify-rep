@@ -810,10 +810,7 @@ function copyShareLink() {
    DOWNLOAD TRACK (Service Worker + IndexedDB)
 ──────────────────────────────────────────── */
 window.downloadTrack = function(audioUrl, thumbUrl, trackId, name, artist, btn) {
-  if (typeof OfflineManager === 'undefined') {
-    alert('Offline support not available — make sure you are on HTTPS');
-    return;
-  }
+  if (typeof OfflineManager === 'undefined') { console.warn('OfflineManager not ready'); return; }
 
   if (OfflineManager.isDownloaded(trackId)) {
     loadPage('/offline');

@@ -526,10 +526,7 @@ document.getElementById('atp-overlay').addEventListener('click', e => {
 
 /* ── DOWNLOAD TRACK (home page) ── */
 window.libDownloadTrack = function(audioUrl, thumbUrl, trackId, trackIdx, name, artist, btn) {
-  if (typeof OfflineManager === 'undefined') {
-    alert('Offline support not available — make sure you are on HTTPS');
-    return;
-  }
+  if (typeof OfflineManager === 'undefined') { console.warn('OfflineManager not ready'); return; }
   if (OfflineManager.isDownloaded(trackId)) {
     loadPage('/offline');
     return;
