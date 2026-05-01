@@ -593,42 +593,39 @@ document.getElementById('atp-overlay').addEventListener('click', e => {
 });
 
 /* ── AUDIO / VIDEO TAB SWITCH ── */
-let _videoLoaded = false;
-let _allVideos   = [];
-let _videoIndex  = 0;
-
 window.switchTab = function(tab) {
   const isVideo = tab === 'video';
-  document.getElementById('audio-section').style.display  = isVideo ? 'none'  : 'block';
-  document.getElementById('video-section').style.display  = isVideo ? 'block' : 'none';
-  document.getElementById('tab-audio').style.background   = isVideo ? 'transparent' : 'var(--accent)';
-  document.getElementById('tab-audio').style.color        = isVideo ? '#aaa' : '#000';
-  document.getElementById('tab-video').style.background   = isVideo ? 'var(--accent)' : 'transparent';
-  document.getElementById('tab-video').style.color        = isVideo ? '#000' : '#aaa';
-  document.getElementById('tab-hint').style.display       = isVideo ? 'none' : 'block';
+  document.getElementById('audio-section').style.display = isVideo ? 'none' : 'block';
+  document.getElementById('video-section').style.display = isVideo ? 'block' : 'none';
+  document.getElementById('tab-audio').style.background  = isVideo ? 'transparent' : 'var(--accent)';
+  document.getElementById('tab-audio').style.color       = isVideo ? '#aaa' : '#000';
+  document.getElementById('tab-video').style.background  = isVideo ? 'var(--accent)' : 'transparent';
+  document.getElementById('tab-video').style.color       = isVideo ? '#000' : '#aaa';
+  document.getElementById('tab-hint').style.display      = isVideo ? 'none' : 'block';
   const vtb = document.getElementById('video-tab-btns');
   if (vtb) vtb.style.display = isVideo ? 'flex' : 'none';
-  if (isVideo && !_videoLoaded) loadVideos();
+  if (isVideo && !window._vidLoaded) window.loadVideos();
 };
 
-let _videoLoaded = false;
-let _allVideos   = [];
-let _videoIndex  = 0;
-window.vidQueue  = [];
+window._vidLoaded  = false;
+window._allVideos  = [];
+window._vidIdx     = 0;
+window.vidQueue    = [];
+window._vidPlaylists = [];
 
 window.loadVideos = async function() {
-  _videoLoaded = true;
+  window._vidLoaded = true;
   const grid = document.getElementById('video-grid');
   grid.innerHTML = '<div style="color:#555;text-align:center;padding:40px;grid-column:1/-1;">Loading...</div>';
   const res = await fetch('/library/videos/json', { credentials: 'same-origin' });
-  if (!res.ok) { grid.innerHTML = '<div style="color:#555;text-align:center;padding:40px;grid-column:1/-1;">Failed</div>'; return; }
-  _allVideos = await res.json();
+  if (!res.ok) { grid.innerHTML = '<div style="color:#555;grid-column:1/-1;text-align:center;padding:40px;">Failed</div>'; return; }
+  window._allVideos = await res.json();
   const plRes = await fetch('/video/playlists/json', { credentials: 'same-origin' });
   if (plRes.ok) window._vidPlaylists = await plRes.json();
-  if (!_allVideos.length) { grid.innerHTML = '<div style="color:#555;text-align:center;padding:60px;grid-column:1/-1;"><p style="font-size:40px;">No videos yet</p></div>'; return; }
-  grid.innerHTML = _allVideos.map((v, i) => `
-    <div style="background:#1e1e1e;border-radius:10px;overflow:hidden;transition:.15s;" onmouseover="this.style.background='#252525'" onmouseout="this.style.background='#1e1e1e'">
-      <div onclick="openVideoModal(${i})" style="width:100%;aspect-ratio:16/9;background:#0a0a14;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;cursor:pointer;">
+  if (!window._allVideos.length) { grid.innerHTML = '<div style="color:#555;grid-column:1/-1;text-align:center;padding:60px;">No videos yet</div>'; return; }
+  grid.innerHTML = window._allVideos.map((v, i) => `
+    <div style="background:#1e1e1e;border-radius:10px;overflow:hidden;" onmouseover="this.style.background='#252525'" onmouseout="this.style.background='#1e1e1e'">
+      <div onclick="openVideoModal(${i})" style="width:100%;aspect-ratio:16/9;background:#0a0a14;position:relative;overflow:hidden;cursor:pointer;display:flex;align-items:center;justify-content:center;">
         ${v.thumb ? `<img src="${v.thumb}" onerror="this.style.display='none'" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;">` : ''}
         <div style="width:44px;height:44px;background:rgba(29,185,84,.85);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;z-index:2;position:relative;">&#9654;</div>
       </div>
@@ -637,17 +634,16 @@ window.loadVideos = async function() {
         <p style="color:#aaa;margin:0 0 8px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${v.artist||'Unknown'}</p>
         <div style="display:flex;gap:5px;" onclick="event.stopPropagation()">
           <button onclick="vidAddToQueue(${i})" style="flex:1;padding:5px;background:#2a2a2a;color:#ccc;border:1px solid #444;border-radius:6px;cursor:pointer;font-size:11px;font-weight:600;">+ Queue</button>
-          <button onclick="openVidAddToPlaylist(${v.id})" style="flex:1;padding:5px;background:#1a3d2b;color:#1db954;border:1px solid #1db954;border-radius:6px;cursor:pointer;font-size:11px;font-weight:600;">+ Playlist</button>
+          <button onclick="openVidPlModal(${v.id})" style="flex:1;padding:5px;background:#1a3d2b;color:#1db954;border:1px solid #1db954;border-radius:6px;cursor:pointer;font-size:11px;font-weight:600;">+ Playlist</button>
         </div>
       </div>
     </div>`).join('');
 };
 
 window.vidAddToQueue = function(i) {
-  const v = _allVideos[i]; if (!v) return;
+  const v = window._allVideos[i]; if (!v) return;
   window.vidQueue.push({...v});
-  const el = document.getElementById('vid-q-count');
-  if (el) el.textContent = window.vidQueue.length;
+  const c = document.getElementById('vid-q-count'); if (c) c.textContent = window.vidQueue.length;
   renderVidQueue();
 };
 
@@ -659,18 +655,18 @@ function renderVidQueue() {
   if (!window.vidQueue.length) { list.innerHTML = '<div style="color:#555;text-align:center;padding:30px;font-size:13px;">Queue is empty</div>'; return; }
   list.innerHTML = window.vidQueue.map((v, i) => `
     <div onclick="vidPlayFromQueue(${i})" style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;background:#2a2a2a;cursor:pointer;margin-bottom:4px;">
-      <img src="${v.thumb||'/static/img/placeholder.png'}" style="width:56px;height:36px;border-radius:5px;object-fit:cover;flex-shrink:0;">
+      <img src="${v.thumb||'/static/img/placeholder.png'}" onerror="this.src='/static/img/placeholder.png'" style="width:56px;height:36px;border-radius:5px;object-fit:cover;flex-shrink:0;">
       <div style="flex:1;min-width:0;">
         <div style="font-size:12px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${v.name}</div>
         <div style="font-size:10px;color:#aaa;">${v.artist||''}</div>
       </div>
-      <button onclick="event.stopPropagation();vidRemoveFromQueue(${i})" style="background:none;border:none;color:#e55;cursor:pointer;font-size:14px;">x</button>
+      <button onclick="event.stopPropagation();vidRemoveFromQueue(${i})" style="background:none;border:none;color:#e55;cursor:pointer;font-size:14px;">&#x2715;</button>
     </div>`).join('');
 }
 
 window.vidPlayFromQueue = function(i) {
   const v = window.vidQueue.splice(i,1)[0]; renderVidQueue();
-  const idx = _allVideos.findIndex(a => a.id === v.id);
+  const idx = window._allVideos.findIndex(a => a.id === v.id);
   if (idx >= 0) openVideoModal(idx);
 };
 window.vidRemoveFromQueue = function(i) { window.vidQueue.splice(i,1); renderVidQueue(); };
@@ -679,7 +675,7 @@ function openVidQueue()  { document.getElementById('vid-queue-panel').style.tran
 function closeVidQueue() { document.getElementById('vid-queue-panel').style.transform='translateX(100%)'; }
 
 window.openVideoModal = function(idx) {
-  _videoIndex = idx; const v = _allVideos[idx]; if (!v) return;
+  window._vidIdx = idx; const v = window._allVideos[idx]; if (!v) return;
   let modal = document.getElementById('video-modal-overlay');
   if (!modal) {
     modal = document.createElement('div');
@@ -688,9 +684,9 @@ window.openVideoModal = function(idx) {
     modal.innerHTML = `
       <div id="vid-wrap" style="position:relative;width:min(680px,96vw);background:#000;border-radius:14px;overflow:hidden;box-shadow:0 0 60px rgba(0,0,0,.8);">
         <video id="modal-video-el" controls autoplay playsinline style="width:100%;max-height:75vh;object-fit:contain;display:block;background:#000;"></video>
-        <button onclick="closeVideoModal()" style="position:absolute;top:10px;right:10px;width:36px;height:36px;background:rgba(0,0,0,.8);border:none;border-radius:50%;color:white;font-size:18px;cursor:pointer;z-index:10;">x</button>
-        <button onclick="vidNavPrev()" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);width:44px;height:44px;background:rgba(0,0,0,.8);border:none;border-radius:50%;color:white;font-size:28px;cursor:pointer;z-index:10;">&lsaquo;</button>
-        <button onclick="vidNavNext()" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);width:44px;height:44px;background:rgba(0,0,0,.8);border:none;border-radius:50%;color:white;font-size:28px;cursor:pointer;z-index:10;">&rsaquo;</button>
+        <button onclick="closeVideoModal()" style="position:absolute;top:10px;right:10px;width:36px;height:36px;background:rgba(0,0,0,.8);border:none;border-radius:50%;color:white;font-size:18px;cursor:pointer;z-index:10;">&#x2715;</button>
+        <button onclick="vidNavPrev()" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);width:44px;height:44px;background:rgba(0,0,0,.8);border:none;border-radius:50%;color:white;font-size:28px;cursor:pointer;z-index:10;">&#x2039;</button>
+        <button onclick="vidNavNext()" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);width:44px;height:44px;background:rgba(0,0,0,.8);border:none;border-radius:50%;color:white;font-size:28px;cursor:pointer;z-index:10;">&#x203a;</button>
         <button onclick="document.getElementById('vid-wrap').requestFullscreen()" style="position:absolute;bottom:52px;right:10px;width:32px;height:32px;background:rgba(0,0,0,.8);border:none;border-radius:6px;color:white;font-size:13px;cursor:pointer;z-index:10;">[ ]</button>
         <div style="position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,.85));padding:24px 14px 10px;pointer-events:none;">
           <div id="modal-video-title" style="color:white;font-size:13px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
@@ -700,12 +696,12 @@ window.openVideoModal = function(idx) {
       <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
         <button onclick="vidMinimise()" style="padding:8px 16px;background:#2a2a2a;color:#ccc;border:1px solid #444;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;">Minimise</button>
         <button onclick="vidAddCurrentToQueue()" style="padding:8px 16px;background:#2a2a2a;color:#ccc;border:1px solid #444;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;">+ Queue</button>
-        <button onclick="openVidAddToPlaylistFromModal()" style="padding:8px 16px;background:#1a3d2b;color:var(--accent);border:1px solid var(--accent);border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;">+ Playlist</button>
+        <button onclick="openVidPlModal(window._allVideos[window._vidIdx]&&window._allVideos[window._vidIdx].id)" style="padding:8px 16px;background:#1a3d2b;color:var(--accent);border:1px solid var(--accent);border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;">+ Playlist</button>
       </div>`;
     modal.addEventListener('click', e => { if (e.target===modal) closeVideoModal(); });
     document.body.appendChild(modal);
     document.getElementById('modal-video-el').addEventListener('ended', () => {
-      if (window.vidQueue.length) { const n=window.vidQueue.shift(); renderVidQueue(); const ni=_allVideos.findIndex(a=>a.id===n.id); if(ni>=0) _setVidTrack(ni); }
+      if (window.vidQueue.length) { const n=window.vidQueue.shift(); renderVidQueue(); const ni=window._allVideos.findIndex(a=>a.id===n.id); if(ni>=0)_setVidTrack(ni); }
       else vidNavNext();
     });
   }
@@ -713,16 +709,15 @@ window.openVideoModal = function(idx) {
 };
 
 function _setVidTrack(idx) {
-  _videoIndex=idx; const v=_allVideos[idx]; if(!v) return;
-  const vid=document.getElementById('modal-video-el');
-  if(vid){vid.src=v.file;vid.load();vid.play().catch(()=>{});}
+  window._vidIdx=idx; const v=window._allVideos[idx]; if(!v) return;
+  const vid=document.getElementById('modal-video-el'); if(vid){vid.src=v.file;vid.load();vid.play().catch(()=>{});}
   const t=document.getElementById('modal-video-title'); if(t) t.textContent=v.name;
   const a=document.getElementById('modal-video-artist'); if(a) a.textContent=v.artist||'';
-  const c=document.getElementById('modal-video-count'); if(c) c.textContent=(idx+1)+' / '+_allVideos.length;
+  const c=document.getElementById('modal-video-count'); if(c) c.textContent=(idx+1)+' / '+window._allVideos.length;
 }
 
-window.vidNavPrev=function(){if(_videoIndex>0)_setVidTrack(_videoIndex-1);};
-window.vidNavNext=function(){if(_videoIndex<_allVideos.length-1)_setVidTrack(_videoIndex+1);};
+window.vidNavPrev=function(){if(window._vidIdx>0)_setVidTrack(window._vidIdx-1);};
+window.vidNavNext=function(){if(window._vidIdx<window._allVideos.length-1)_setVidTrack(window._vidIdx+1);};
 
 window.closeVideoModal=function(){
   const vid=document.getElementById('modal-video-el'); if(vid){vid.pause();vid.src='';}
@@ -730,7 +725,7 @@ window.closeVideoModal=function(){
 };
 
 window.vidAddCurrentToQueue=function(){
-  const v=_allVideos[_videoIndex]; if(!v) return;
+  const v=window._allVideos[window._vidIdx]; if(!v) return;
   window.vidQueue.push({...v}); renderVidQueue();
   const btn=event.target; const o=btn.textContent;
   btn.textContent='Added!'; btn.style.color='var(--accent)';
@@ -742,11 +737,11 @@ window.vidMinimise=function(){
   const mainV=document.getElementById('modal-video-el');
   const mini=document.getElementById('vid-mini');
   const miniV=document.getElementById('vid-mini-el');
-  const title=document.getElementById('modal-video-title');
-  const miniT=document.getElementById('vid-mini-title');
   if(!mainV||!mini||!miniV) return;
   const src=mainV.src,time=mainV.currentTime; mainV.pause();
   miniV.src=src; miniV.currentTime=time; miniV.play().catch(()=>{});
+  const title=document.getElementById('modal-video-title');
+  const miniT=document.getElementById('vid-mini-title');
   if(miniT&&title) miniT.textContent=title.textContent;
   modal.style.display='none'; mini.style.display='block';
 };
@@ -767,16 +762,7 @@ window.closeVidMini=function(){
   const mini=document.getElementById('vid-mini'); if(mini) mini.style.display='none';
 };
 
-window._vidPlaylists=[];
-
-window.openVidAddToPlaylist=function(trackId){
-  _showVidPlModal(trackId);
-};
-window.openVidAddToPlaylistFromModal=function(){
-  _showVidPlModal(_allVideos[_videoIndex]?.id);
-};
-
-function _showVidPlModal(trackId){
+window.openVidPlModal=function(trackId){
   if(!trackId) return;
   let m=document.getElementById('vid-pl-modal'); if(m) m.remove();
   m=document.createElement('div'); m.id='vid-pl-modal';
@@ -785,18 +771,18 @@ function _showVidPlModal(trackId){
   m.innerHTML=`<div style="background:#1e1e1e;border-radius:12px;padding:20px;width:min(400px,92vw);border:1px solid #2a2a2a;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
       <h3 style="margin:0;font-size:16px;">Add to Video Playlist</h3>
-      <button onclick="document.getElementById('vid-pl-modal').remove()" style="background:none;border:none;color:#aaa;font-size:20px;cursor:pointer;">x</button>
+      <button onclick="document.getElementById('vid-pl-modal').remove()" style="background:none;border:none;color:#aaa;font-size:20px;cursor:pointer;">&#x2715;</button>
     </div>
-    ${!pls.length?'<p style="color:#555;text-align:center;padding:20px;">No video playlists yet — create one in the sidebar</p>':
+    ${!pls.length?'<p style="color:#555;text-align:center;padding:20px;">No video playlists — create one in the sidebar</p>':
       pls.map(p=>`<div onclick="vidAddToPlaylist(${trackId},${p.id},this)" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;background:#2a2a2a;cursor:pointer;margin-bottom:6px;border:2px solid transparent;">
-        <span style="font-size:20px;">🎬</span>
+        <span>&#127916;</span>
         <span style="flex:1;font-size:14px;font-weight:600;">${p.name}</span>
         <span class="vpc" style="color:var(--accent);display:none;">&#10003;</span>
       </div>`).join('')}
   </div>`;
-  m.addEventListener('click',e=>{if(e.target===m) m.remove();});
+  m.addEventListener('click',e=>{if(e.target===m)m.remove();});
   document.body.appendChild(m);
-}
+};
 
 window.vidAddToPlaylist=async function(trackId,plId,el){
   const res=await fetch('/video/playlist/'+plId+'/add_bulk',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({track_ids:[trackId]})});
