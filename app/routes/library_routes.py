@@ -5,6 +5,7 @@ from flask import Blueprint, render_template, request, jsonify, url_for
 from flask_login import login_required, current_user
 
 from app.models import Track, Playlist
+from app.models.video_playlist import VideoPlaylist
 from app.services.playlist_service import PlaylistService
 
 library_bp = Blueprint("library", __name__)
