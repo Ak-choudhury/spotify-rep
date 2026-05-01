@@ -41,6 +41,7 @@ def index():
     )
 
     PlaylistService.attach_playlist_thumbnails(playlists)
+    video_playlists = VideoPlaylist.query.filter_by(user_id=current_user.id).order_by(VideoPlaylist.created.desc()).all()
 
     return render_template(
         "base.html",
@@ -80,9 +81,11 @@ def library_partial():
     )
 
     PlaylistService.attach_playlist_thumbnails(playlists)
+    video_playlists = VideoPlaylist.query.filter_by(user_id=current_user.id).order_by(VideoPlaylist.created.desc()).all()
 
     return render_template(
         "index_partial.html",
+        video_playlists=video_playlists,
         tracks=tracks,
         playlists=playlists,
         search=search

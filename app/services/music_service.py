@@ -35,6 +35,29 @@ def get_video_artist(file_path):
     return "Unknown"
 
 
+def extract_video_thumbnail(video_path, thumb_dir):
+    """Extract a thumbnail from a video file using ffmpeg."""
+    try:
+        import subprocess, hashlib
+        os.makedirs(thumb_dir, exist_ok=True)
+        h = hashlib.md5(video_path.encode()).hexdigest()
+        thumb_path = os.path.join(thumb_dir, f"vid_{h}.jpg")
+        if os.path.exists(thumb_path):
+            return thumb_path
+        result = subprocess.run([
+            'ffmpeg', '-i', video_path,
+            '-ss', '00:00:01',
+            '-vframes', '1',
+            '-q:v', '2',
+            '-y', thumb_path
+        ], capture_output=True, timeout=15)
+        if os.path.exists(thumb_path):
+            return thumb_path
+    except Exception as e:
+        print(f"Video thumbnail error: {e}")
+    return None
+
+
 class MusicService:
     """
     Handles music and video scanning and database population.
@@ -84,11 +107,12 @@ class MusicService:
                     if Track.query.filter_by(file_path=file_path).first():
                         continue
                     track_name = os.path.splitext(filename)[0]
+                    thumb = extract_video_thumbnail(file_path, Config.thumbnail_path)
                     db.session.add(Track(
                         name       = track_name,
                         artist     = get_video_artist(file_path),
                         file_path  = file_path,
-                        thumbnail_path = None,
+                        thumbnail_path = thumb,
                         media_type = 'video'
                     ))
             else:

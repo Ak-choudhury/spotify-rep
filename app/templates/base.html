@@ -394,7 +394,6 @@ body.sidebar-hidden #player {
   #vol-icon { display:none; }
 }
 </style>
-<script src="/static/js/offline.js" defer></script>
 </head>
 
 <body>
@@ -419,6 +418,27 @@ body.sidebar-hidden #player {
     </div>
     {% endfor %}
   </div>
+
+  <hr>
+
+  <h2 style="color:#5ba3f5;">Video Playlists</h2>
+  <div id="video-playlist-container">
+    {% for p in video_playlists %}
+    <div class="playlist-item" data-vid-id="{{ p.id }}">
+      <div style="width:32px;height:32px;background:#1a1a2a;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0;">🎬</div>
+      <div class="playlist-name" onclick="loadPage('/video/playlist/{{ p.id }}')">{{ p.name }}</div>
+      <button class="playlist-delete" onclick="if(confirm('Delete?')) location.href='/video/playlist/{{ p.id }}/delete'">✖</button>
+    </div>
+    {% endfor %}
+  </div>
+  <form id="create-video-playlist-form" style="margin-top:8px;">
+    <input id="video-playlist-name" required placeholder="New video playlist"
+           style="padding:8px;background:#1e1e1e;color:white;border:1px solid #333;border-radius:6px;width:100%;margin-bottom:6px;">
+    <button type="submit"
+            style="width:100%;padding:8px;background:#5ba3f5;color:#000;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">
+      + Create
+    </button>
+  </form>
 
   <hr>
 
@@ -815,21 +835,13 @@ function loadPage(url) {
     .then(r => r.text())
     .then(html => {
       const content = document.getElementById("content");
-      const tmp = document.createElement('div');
-      tmp.innerHTML = html;
-      const scripts = [...tmp.querySelectorAll('script')];
-      scripts.forEach(s => s.remove());
-      content.innerHTML = tmp.innerHTML;
-      content.scrollTop = 0;
-      window.scrollTo(0, 0);
-      scripts.forEach(s => {
-        if (s.src) {
-          const el = document.createElement('script');
-          el.src = s.src;
-          document.body.appendChild(el);
-        } else {
-          try { eval(s.textContent); } catch(e) { console.error('Script error:', e); }
-        }
+      content.innerHTML = html;
+      content.querySelectorAll("script").forEach(old => {
+        const s = document.createElement("script");
+        if (old.src) s.src = old.src;
+        else s.textContent = old.textContent;
+        document.body.appendChild(s);
+        old.remove();
       });
     });
 }
@@ -1006,6 +1018,24 @@ document.addEventListener('touchend', e => {
     i.classList.remove('drag-over');
   });
   _touchDragIdx = null;
+});
+
+/* ================= CREATE VIDEO PLAYLIST ================= */
+document.addEventListener("submit", async (e) => {
+  const form = e.target;
+  if (!form || form.id !== "create-video-playlist-form") return;
+  e.preventDefault();
+  const input = form.querySelector("input");
+  const name  = (input?.value || "").trim();
+  if (!name) { alert("Enter a playlist name"); return; }
+  const body = new URLSearchParams();
+  body.set("name", name);
+  await fetch("/video/playlist/create", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body
+  });
+  window.location.reload();
 });
 
 /* ================= CREATE PLAYLIST ================= */

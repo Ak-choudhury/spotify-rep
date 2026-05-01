@@ -1,0 +1,532 @@
+<style>
+.vpl-header {
+  display:flex; justify-content:space-between; align-items:center;
+  background:#1e1e1e; padding:14px 18px; border-radius:10px;
+  margin:18px 18px 14px 18px; gap:16px; flex-wrap:wrap;
+}
+.vpl-header-left h2 { margin:0 0 4px; font-size:20px; }
+.vpl-header-left p  { margin:0; color:#aaa; font-size:13px; }
+.vpl-header-right   { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+
+.vpl-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(160px,1fr));
+  gap:16px; padding:0 18px 24px 18px;
+}
+.vpl-card {
+  background:#1e1e1e; border-radius:10px;
+  cursor:pointer; transition:.15s; position:relative; overflow:hidden;
+}
+.vpl-card:hover { background:#252525; transform:scale(1.02); }
+.vpl-card.now-playing { outline:2px solid var(--accent); }
+.vpl-card.now-playing::after {
+  content:"Playing"; position:absolute; top:8px; right:8px;
+  background:var(--accent); color:#000; font-size:10px;
+  font-weight:bold; padding:2px 7px; border-radius:10px;
+}
+.vpl-thumb {
+  width:100%; aspect-ratio:9/16;
+  background:linear-gradient(135deg,#1a1a2a,#0a0a14);
+  display:flex; align-items:center; justify-content:center;
+  position:relative; overflow:hidden;
+}
+.vpl-thumb img { width:100%; height:100%; object-fit:cover; }
+.vpl-play-icon {
+  position:absolute;
+  width:44px; height:44px;
+  background:rgba(29,185,84,.85); border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  font-size:18px; z-index:2;
+}
+.vpl-card-info { padding:10px; }
+.vpl-card-info h4 {
+  margin:0 0 3px; font-size:13px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.vpl-card-info p { color:#aaa; margin:0 0 8px; font-size:11px; }
+.vpl-card-actions { display:flex; gap:5px; }
+.vpl-card-actions button {
+  flex:1; padding:5px 3px; border-radius:6px;
+  font-size:10px; cursor:pointer; font-weight:600;
+  font-family:Arial,sans-serif; border:none; transition:.12s;
+}
+.vpl-btn-queue  { background:#2a2a2a; color:#ccc; border:1px solid #444 !important; }
+.vpl-btn-queue:hover { background:#3a3a3a; }
+.vpl-btn-remove { background:#3a1a1a; color:#e55; border:1px solid #5a2a2a !important; }
+.vpl-btn-remove:hover { background:#5a1a1a; }
+
+/* ── VIDEO QUEUE PANEL ── */
+.vq-panel {
+  position:fixed; right:0; top:0; bottom:0;
+  width:min(300px,88vw); background:#181818;
+  border-left:1px solid #2a2a2a; z-index:400;
+  display:flex; flex-direction:column;
+  transform:translateX(100%); transition:transform .25s ease;
+}
+.vq-panel.open { transform:translateX(0); }
+.vq-header {
+  padding:14px 16px; border-bottom:1px solid #2a2a2a;
+  display:flex; justify-content:space-between; align-items:center;
+}
+.vq-header h3 { margin:0; font-size:15px; }
+.vq-list {
+  overflow-y:auto; flex:1; padding:8px;
+  display:flex; flex-direction:column; gap:4px;
+}
+.vq-item {
+  display:flex; align-items:center; gap:10px;
+  padding:8px 10px; border-radius:8px;
+  background:#2a2a2a; font-size:13px;
+  cursor:grab; user-select:none;
+  border:2px solid transparent;
+}
+.vq-item.dragging  { opacity:.5; border-color:var(--accent); }
+.vq-item.drag-over { background:#1a3d2b; border-color:var(--accent); }
+.vq-item img { width:36px; height:50px; border-radius:5px; object-fit:cover; flex-shrink:0; }
+.vq-info { flex:1; min-width:0; }
+.vq-name   { font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.vq-artist { font-size:11px; color:#aaa; }
+.vq-drag   { color:#555; font-size:16px; cursor:grab; flex-shrink:0; padding:0 4px; }
+.vq-remove { background:none; border:none; color:#e55; cursor:pointer; font-size:14px; }
+.vq-empty  { color:#555; text-align:center; padding:30px; font-size:13px; }
+
+/* ── ADD VIDEOS MODAL ── */
+.atp-overlay {
+  display:none; position:fixed; inset:0;
+  background:rgba(0,0,0,.80); z-index:1000;
+  align-items:center; justify-content:center;
+}
+.atp-overlay.open { display:flex; }
+.atp-box {
+  background:#1a1a1a; border-radius:14px;
+  width:min(520px,94vw); max-height:88vh;
+  display:flex; flex-direction:column;
+  border:1px solid #2a2a2a; overflow:hidden;
+}
+.atp-header { padding:18px 20px 14px; border-bottom:1px solid #2a2a2a; }
+.atp-header h3 { margin:0 0 4px; font-size:16px; }
+.atp-header p  { margin:0; font-size:12px; color:#777; }
+.atp-body { flex:1; overflow:hidden; display:flex; flex-direction:column; }
+.atp-panel { display:none; flex-direction:column; flex:1; overflow:hidden; padding:14px 20px; gap:10px; }
+.atp-panel.active { display:flex; }
+.atp-search {
+  padding:9px 12px; background:#252525; color:white;
+  border:1px solid #333; border-radius:8px; font-size:13px; outline:none; width:100%;
+}
+.atp-list { overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:4px; min-height:0; }
+.atp-row {
+  display:flex; align-items:center; gap:12px;
+  padding:10px 12px; border-radius:9px; background:#252525;
+  cursor:pointer; transition:.12s; user-select:none;
+  border:2px solid transparent; flex-shrink:0;
+}
+.atp-row:hover { background:#2e2e2e; }
+.atp-row.sel   { background:#1a3d2b; border-color:var(--accent); }
+.atp-row img   { width:36px; height:50px; border-radius:6px; object-fit:cover; flex-shrink:0; }
+.atp-row-name  { font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; }
+.atp-chk {
+  width:22px; height:22px; border-radius:50%;
+  border:2px solid #555; display:flex; align-items:center;
+  justify-content:center; font-size:13px; flex-shrink:0;
+}
+.atp-row.sel .atp-chk { background:var(--accent); border-color:var(--accent); color:#000; }
+.atp-footer {
+  padding:14px 20px; border-top:1px solid #2a2a2a;
+  display:flex; justify-content:space-between; align-items:center; gap:10px;
+}
+.atp-footer-info { font-size:12px; color:#666; }
+.atp-footer-btns { display:flex; gap:8px; }
+.atp-btn { padding:9px 20px; border:none; border-radius:8px; cursor:pointer; font-size:13px; font-weight:700; font-family:Arial,sans-serif; }
+.atp-btn-cancel { background:#252525; color:#aaa; border:1px solid #333; }
+.atp-btn-next   { background:var(--accent); color:#000; }
+.atp-btn-next:disabled { opacity:.4; cursor:not-allowed; }
+</style>
+
+<div style="padding:0 0 16px 0;">
+  <!-- HEADER -->
+  <div class="vpl-header">
+    <div class="vpl-header-left">
+      <button onclick="loadPage('/library')"
+              style="padding:6px 12px;background:#2a2a2a;color:white;border:none;border-radius:6px;cursor:pointer;margin-bottom:10px;font-size:13px;">
+        ⟵ Back to Library
+      </button>
+      <h2>{{ playlist.name }}</h2>
+      <p id="vpl-track-count">{{ tracks|length }} video{{ 's' if tracks|length != 1 else '' }}</p>
+    </div>
+    <div class="vpl-header-right">
+      <button onclick="vplPlayAll()"
+              style="width:44px;height:44px;background:var(--accent);color:#000;border:none;border-radius:50%;cursor:pointer;font-size:18px;display:flex;align-items:center;justify-content:center;">▶</button>
+      <button onclick="openVQueue()"
+              style="padding:8px 14px;background:#2a2a2a;color:white;border:1px solid #444;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;">
+        Queue
+      </button>
+      <button onclick="openVBulkAdd()"
+              style="padding:8px 14px;background:#1a3d2b;color:var(--accent);border:1px solid var(--accent);border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;">
+        + Add Videos
+      </button>
+      <form method="post" action="/video/playlist/{{ playlist.id }}/delete"
+            onsubmit="return confirm('Delete this playlist?');" style="margin:0;">
+        <button type="submit"
+                style="padding:8px 12px;background:#3a1a1a;color:#e55;border:1px solid #5a2a2a;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;">
+          Delete
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- VIDEO GRID -->
+  <div class="vpl-grid" id="vpl-grid">
+    {% for t in tracks %}
+    <div class="vpl-card" id="vpl-card-{{ t.id }}"
+         data-index="{{ loop.index0 }}" data-track-id="{{ t.id }}"
+         onclick="vplPlay({{ loop.index0 }})">
+      <div class="vpl-thumb">
+        {% if t.thumbnail_path %}
+          <img src="/stream/video/thumbnail/{{ t.id }}"
+               onerror="this.style.display='none'">
+        {% endif %}
+        <div class="vpl-play-icon">▶</div>
+      </div>
+      <div class="vpl-card-info">
+        <h4>{{ t.name }}</h4>
+        <p>{{ t.artist }}</p>
+        <div class="vpl-card-actions" onclick="event.stopPropagation();">
+          <button class="vpl-btn-queue"
+                  onclick="vplAddToQueue({{ loop.index0 }})">+ Queue</button>
+          <button class="vpl-btn-remove"
+                  onclick="vplRemove({{ t.id }}, this)">Remove</button>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  {% if not tracks %}
+  <div style="text-align:center;color:#555;padding:60px 20px;">
+    <p style="font-size:40px;">🎬</p>
+    <p>No videos yet — click <strong>+ Add Videos</strong></p>
+  </div>
+  {% endif %}
+</div>
+
+<!-- VIDEO QUEUE PANEL -->
+<div class="vq-panel" id="vq-panel">
+  <div class="vq-header">
+    <h3>Video Queue</h3>
+    <button onclick="closeVQueue()"
+            style="background:none;border:none;color:#aaa;font-size:18px;cursor:pointer;">✕</button>
+  </div>
+  <div class="vq-list" id="vq-list">
+    <div class="vq-empty">Queue is empty</div>
+  </div>
+  <div style="padding:10px 12px;border-top:1px solid #2a2a2a;">
+    <button onclick="clearVQueue()"
+            style="width:100%;padding:8px;background:#2a2a2a;color:#aaa;border:none;border-radius:8px;cursor:pointer;font-size:13px;">
+      Clear Queue
+    </button>
+  </div>
+</div>
+
+<!-- ADD VIDEOS MODAL -->
+<div class="atp-overlay" id="vpl-add-modal">
+  <div class="atp-box">
+    <div class="atp-header">
+      <h3>Add Videos to "{{ playlist.name }}"</h3>
+      <p>Select videos to add</p>
+    </div>
+    <div class="atp-body">
+      <div class="atp-panel active">
+        <input class="atp-search" type="text" placeholder="Search videos…"
+               oninput="vplFilterVideos(this.value)" id="vpl-add-search">
+        <div class="atp-list" id="vpl-add-list"></div>
+      </div>
+    </div>
+    <div class="atp-footer">
+      <div class="atp-footer-info" id="vpl-add-info">Select videos to add</div>
+      <div class="atp-footer-btns">
+        <button class="atp-btn atp-btn-cancel" onclick="closeVBulkAdd()">Cancel</button>
+        <button class="atp-btn atp-btn-next" id="vpl-add-confirm"
+                onclick="confirmVBulkAdd()" disabled>Add</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const VPL_ID = {{ playlist.id }};
+
+window.vplTracks = [
+  {% for t in tracks %}
+  {
+    id:     {{ t.id }},
+    name:   "{{ t.name|e }}",
+    artist: "{{ t.artist|e }}",
+    file:   "/stream/video/{{ t.id }}",
+    thumb:  "{% if t.thumbnail_path %}/stream/video/thumbnail/{{ t.id }}{% else %}{% endif %}"
+  }{% if not loop.last %},{% endif %}
+  {% endfor %}
+];
+
+window.vplQueue    = [];
+let   _vplIdx      = 0;
+let   _vplAllVids  = [];
+let   _vplSelAdd   = new Set();
+let   _vplFiltered = [];
+
+/* ── PLAYBACK ── */
+window.vplPlay = function(idx) {
+  _vplIdx = idx;
+  openVidModal(idx, window.vplTracks);
+  highlightVplCard(idx);
+};
+
+window.vplPlayAll = function() {
+  if (!window.vplTracks.length) return;
+  _vplIdx = 0;
+  openVidModal(0, window.vplTracks);
+};
+
+function highlightVplCard(idx) {
+  document.querySelectorAll('.vpl-card').forEach(c => c.classList.remove('now-playing'));
+  const c = document.querySelector(`.vpl-card[data-index="${idx}"]`);
+  if (c) c.classList.add('now-playing');
+}
+
+/* ── SHARED VIDEO MODAL (creates/reuses global modal) ── */
+function openVidModal(idx, trackList) {
+  _vplIdx = idx;
+  window._vplActiveList = trackList;
+
+  let modal = document.getElementById('video-modal-overlay');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'video-modal-overlay';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.95);z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;';
+    modal.innerHTML = `
+      <div style="position:relative;width:min(380px,88vw);background:#000;border-radius:14px;overflow:hidden;">
+        <video id="modal-video-el" controls autoplay playsinline
+               style="width:100%;aspect-ratio:9/16;object-fit:contain;display:block;background:#000;max-height:70vh;"></video>
+        <button onclick="closeVidModal()"
+                style="position:absolute;top:10px;right:10px;width:32px;height:32px;background:rgba(0,0,0,.7);border:none;border-radius:50%;color:white;font-size:16px;cursor:pointer;z-index:10;">✕</button>
+      </div>
+      <div style="text-align:center;">
+        <h3 id="modal-video-title" style="margin:0 0 4px;font-size:15px;"></h3>
+        <p  id="modal-video-artist" style="margin:0;font-size:12px;color:#aaa;"></p>
+      </div>
+      <div style="display:flex;gap:12px;align-items:center;">
+        <button onclick="vplPrev()" style="padding:9px 22px;background:#2a2a2a;color:white;border:1px solid #444;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;">← Prev</button>
+        <span id="modal-video-count" style="font-size:12px;color:#aaa;"></span>
+        <button onclick="vplNext()" style="padding:9px 22px;background:#2a2a2a;color:white;border:1px solid #444;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;">Next →</button>
+      </div>`;
+    modal.addEventListener('click', e => { if (e.target === modal) closeVidModal(); });
+    document.body.appendChild(modal);
+
+    // Auto-next when video ends
+    document.getElementById('modal-video-el').addEventListener('ended', () => {
+      if (window.vplQueue && window.vplQueue.length > 0) {
+        const next = window.vplQueue.shift();
+        renderVQueue();
+        const idx = (window._vplActiveList || []).findIndex(t => t.id === next.id);
+        if (idx >= 0) { _vplIdx = idx; _setVidTrack(idx, window._vplActiveList); }
+        else {
+          // Not in current list — play directly
+          const vid = document.getElementById('modal-video-el');
+          if (vid) { vid.src = next.file; vid.load(); vid.play().catch(()=>{}); }
+          document.getElementById('modal-video-title').textContent  = next.name;
+          document.getElementById('modal-video-artist').textContent = next.artist;
+        }
+      } else {
+        vplNext();
+      }
+    });
+  }
+
+  _setVidTrack(idx, trackList);
+  modal.style.display = 'flex';
+}
+
+function _setVidTrack(idx, list) {
+  const v   = list[idx];
+  if (!v) return;
+  const vid = document.getElementById('modal-video-el');
+  if (vid) { vid.src = v.file; vid.load(); vid.play().catch(()=>{}); }
+  document.getElementById('modal-video-title').textContent  = v.name;
+  document.getElementById('modal-video-artist').textContent = v.artist || '';
+  document.getElementById('modal-video-count').textContent  = (idx + 1) + ' / ' + list.length;
+  highlightVplCard(idx);
+}
+
+window.vplPrev = function() {
+  if (_vplIdx > 0) { _vplIdx--; _setVidTrack(_vplIdx, window._vplActiveList || window.vplTracks); }
+};
+window.vplNext = function() {
+  const list = window._vplActiveList || window.vplTracks;
+  if (_vplIdx < list.length - 1) { _vplIdx++; _setVidTrack(_vplIdx, list); }
+};
+window.closeVidModal = function() {
+  const vid = document.getElementById('modal-video-el');
+  if (vid) { vid.pause(); vid.src = ''; }
+  const modal = document.getElementById('video-modal-overlay');
+  if (modal) modal.style.display = 'none';
+};
+
+document.addEventListener('keydown', e => {
+  const modal = document.getElementById('video-modal-overlay');
+  if (!modal || modal.style.display === 'none') return;
+  if (e.key === 'ArrowRight') window.vplNext();
+  if (e.key === 'ArrowLeft')  window.vplPrev();
+  if (e.key === 'Escape')     window.closeVidModal();
+});
+
+/* ── VIDEO QUEUE ── */
+window.vplAddToQueue = function(idx) {
+  const t = window.vplTracks[idx];
+  if (!t) return;
+  window.vplQueue.push({...t});
+  renderVQueue();
+  const card = document.querySelector(`.vpl-card[data-index="${idx}"]`);
+  if (card) {
+    const btn = card.querySelector('.vpl-btn-queue');
+    if (btn) { const o = btn.textContent; btn.textContent = '✓ Added'; setTimeout(() => btn.textContent = o, 1200); }
+  }
+};
+
+function renderVQueue() {
+  const list = document.getElementById('vq-list');
+  if (!list) return;
+  if (!window.vplQueue.length) { list.innerHTML = '<div class="vq-empty">Queue is empty</div>'; return; }
+  list.innerHTML = window.vplQueue.map((t, i) => `
+    <div class="vq-item" id="vqi-${i}" draggable="true"
+         ondragstart="vqDragStart(event,${i})" ondragover="vqDragOver(event,${i})"
+         ondragleave="vqDragLeave(event,${i})" ondrop="vqDrop(event,${i})" ondragend="vqDragEnd()">
+      <span class="vq-drag">⠿</span>
+      <img src="${t.thumb || '/static/img/placeholder.png'}" onerror="this.src='/static/img/placeholder.png'">
+      <div class="vq-info"><div class="vq-name">${t.name}</div><div class="vq-artist">${t.artist||''}</div></div>
+      <button class="vq-remove" onclick="removeVQItem(${i})">✕</button>
+    </div>`).join('');
+}
+
+window.removeVQItem = function(i) { window.vplQueue.splice(i,1); renderVQueue(); };
+window.clearVQueue  = function()  { window.vplQueue = []; renderVQueue(); };
+function openVQueue()  { document.getElementById('vq-panel').classList.add('open');    renderVQueue(); }
+function closeVQueue() { document.getElementById('vq-panel').classList.remove('open'); }
+
+/* Drag to reorder queue */
+let _vqDragIdx = null;
+function vqDragStart(e,i) { _vqDragIdx=i; setTimeout(()=>{ const el=document.getElementById(`vqi-${i}`); if(el) el.classList.add('dragging'); },0); }
+function vqDragOver(e,i)  { e.preventDefault(); document.querySelectorAll('.vq-item').forEach(el=>el.classList.remove('drag-over')); const el=document.getElementById(`vqi-${i}`); if(el) el.classList.add('drag-over'); }
+function vqDragLeave(e,i) { const el=document.getElementById(`vqi-${i}`); if(el) el.classList.remove('drag-over'); }
+function vqDrop(e,i)      { e.preventDefault(); if(_vqDragIdx===null||_vqDragIdx===i) return; const m=window.vplQueue.splice(_vqDragIdx,1)[0]; window.vplQueue.splice(i,0,m); renderVQueue(); }
+function vqDragEnd()      { _vqDragIdx=null; document.querySelectorAll('.vq-item').forEach(el=>{ el.classList.remove('dragging'); el.classList.remove('drag-over'); }); }
+
+/* ── REMOVE FROM PLAYLIST ── */
+window.vplRemove = async function(trackId, btn) {
+  if (!confirm('Remove from playlist?')) return;
+  btn.disabled = true;
+  const res = await fetch(`/video/playlist/${VPL_ID}/remove/${trackId}`, {
+    method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }
+  });
+  if (res.ok) {
+    const card = document.querySelector(`.vpl-card[data-track-id="${trackId}"]`);
+    if (card) card.remove();
+    window.vplTracks = window.vplTracks.filter(t => t.id !== trackId);
+    document.querySelectorAll('.vpl-card').forEach((c,i) => {
+      c.dataset.index = i;
+      c.setAttribute('onclick', `vplPlay(${i})`);
+    });
+    const ct = document.getElementById('vpl-track-count');
+    if (ct) ct.textContent = `${window.vplTracks.length} video${window.vplTracks.length !== 1 ? 's' : ''}`;
+  } else { btn.disabled = false; alert('Failed'); }
+};
+
+/* ── BULK ADD ── */
+let _vplSelAdd   = new Set();
+let _vplFiltered = [];
+
+async function openVBulkAdd() {
+  _vplSelAdd = new Set();
+  document.getElementById('vpl-add-search').value = '';
+  document.getElementById('vpl-add-modal').classList.add('open');
+  if (!_vplAllVids.length) {
+    document.getElementById('vpl-add-list').innerHTML = '<div style="color:#555;text-align:center;padding:20px;">Loading…</div>';
+    const res = await fetch('/library/videos/json');
+    if (res.ok) _vplAllVids = await res.json();
+  }
+  _vplFiltered = _vplAllVids;
+  renderVAddList(_vplFiltered);
+}
+
+function closeVBulkAdd() { document.getElementById('vpl-add-modal').classList.remove('open'); }
+
+function vplFilterVideos(q) {
+  const lq = q.toLowerCase();
+  _vplFiltered = _vplAllVids.filter(t => t.name.toLowerCase().includes(lq));
+  renderVAddList(_vplFiltered);
+}
+
+function renderVAddList(list) {
+  const el = document.getElementById('vpl-add-list');
+  const inPl = new Set(window.vplTracks.map(t => t.id));
+  el.innerHTML = list.map(t => `
+    <div class="atp-row ${_vplSelAdd.has(t.id) ? 'sel' : ''} ${inPl.has(t.id) ? '' : ''}"
+         onclick="${inPl.has(t.id) ? '' : `vplToggleAdd(${t.id}, this)`}"
+         style="${inPl.has(t.id) ? 'opacity:.5;cursor:default;' : ''}">
+      <img src="${t.thumb || '/static/img/placeholder.png'}" onerror="this.src='/static/img/placeholder.png'"
+           style="width:36px;height:50px;border-radius:5px;object-fit:cover;">
+      <div class="atp-row-name">${t.name}${inPl.has(t.id) ? ' <span style="color:var(--accent);font-size:10px;">✓ In playlist</span>' : ''}</div>
+      <div class="atp-chk">${_vplSelAdd.has(t.id) ? '✓' : ''}</div>
+    </div>`).join('');
+}
+
+function vplToggleAdd(id, el) {
+  if (_vplSelAdd.has(id)) { _vplSelAdd.delete(id); el.classList.remove('sel'); el.querySelector('.atp-chk').textContent = ''; }
+  else                    { _vplSelAdd.add(id);    el.classList.add('sel');    el.querySelector('.atp-chk').textContent = '✓'; }
+  document.getElementById('vpl-add-confirm').disabled = _vplSelAdd.size === 0;
+  document.getElementById('vpl-add-info').textContent = _vplSelAdd.size
+    ? `${_vplSelAdd.size} selected` : 'Select videos to add';
+}
+
+async function confirmVBulkAdd() {
+  if (!_vplSelAdd.size) return;
+  const btn = document.getElementById('vpl-add-confirm');
+  btn.textContent = 'Adding…'; btn.disabled = true;
+  const res = await fetch(`/video/playlist/${VPL_ID}/add_bulk`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ track_ids: [..._vplSelAdd] })
+  });
+  if (res.ok) {
+    const data = await res.json();
+    const grid = document.getElementById('vpl-grid');
+    data.added.forEach(t => {
+      const idx = window.vplTracks.length;
+      window.vplTracks.push(t);
+      const card = document.createElement('div');
+      card.className = 'vpl-card'; card.id = `vpl-card-${t.id}`;
+      card.dataset.index = idx; card.dataset.trackId = t.id;
+      card.setAttribute('onclick', `vplPlay(${idx})`);
+      card.innerHTML = `
+        <div class="vpl-thumb">
+          ${t.thumb ? `<img src="${t.thumb}" onerror="this.style.display='none'">` : ''}
+          <div class="vpl-play-icon">▶</div>
+        </div>
+        <div class="vpl-card-info">
+          <h4>${t.name}</h4>
+          <p>${t.artist||''}</p>
+          <div class="vpl-card-actions" onclick="event.stopPropagation();">
+            <button class="vpl-btn-queue"  onclick="vplAddToQueue(${idx})">+ Queue</button>
+            <button class="vpl-btn-remove" onclick="vplRemove(${t.id}, this)">Remove</button>
+          </div>
+        </div>`;
+      grid.appendChild(card);
+    });
+    const ct = document.getElementById('vpl-track-count');
+    if (ct) ct.textContent = `${window.vplTracks.length} video${window.vplTracks.length !== 1 ? 's' : ''}`;
+    closeVBulkAdd();
+  } else { alert('Failed to add videos'); }
+  btn.textContent = 'Add'; btn.disabled = false;
+}
+
+document.getElementById('vpl-add-modal').addEventListener('click', e => {
+  if (e.target.id === 'vpl-add-modal') closeVBulkAdd();
+});
+</script>
