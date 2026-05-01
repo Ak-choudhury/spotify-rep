@@ -246,6 +246,21 @@
     </div>
   </div>
 
+<!-- MINI VIDEO PLAYER -->
+<div id="vid-mini-player"
+     style="display:none;position:fixed;bottom:140px;right:20px;width:280px;background:#000;border-radius:12px;overflow:hidden;box-shadow:0 4px 30px rgba(0,0,0,.8);z-index:450;border:2px solid #333;cursor:pointer;"
+     onclick="vidRestoreFromMini()">
+  <video id="vid-mini-el" style="width:100%;display:block;pointer-events:none;"></video>
+  <div style="padding:8px 10px;background:#1a1a1a;display:flex;align-items:center;gap:8px;">
+    <div style="flex:1;min-width:0;">
+      <div id="vid-mini-title" style="font-size:12px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:white;"></div>
+      <div style="font-size:10px;color:#aaa;">Tap to restore</div>
+    </div>
+    <button onclick="event.stopPropagation();closeVidMini()"
+            style="background:none;border:none;color:#aaa;font-size:16px;cursor:pointer;flex-shrink:0;">✕</button>
+  </div>
+</div>
+
 <!-- VIDEO QUEUE PANEL -->
 <div id="vid-queue-panel"
      style="position:fixed;right:0;top:0;bottom:130px;width:min(300px,88vw);background:#181818;border-left:1px solid #2a2a2a;z-index:400;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .25s ease;">
@@ -725,6 +740,59 @@ document.addEventListener('fullscreenchange', () => {
   }
 });
 
+window.vidMinimise = function() {
+  const modal   = document.getElementById("video-modal-overlay");
+  const mainVid = document.getElementById("modal-video-el");
+  const mini    = document.getElementById("vid-mini-player");
+  const miniVid = document.getElementById("vid-mini-el");
+  const title   = document.getElementById("modal-video-title");
+  const miniTitle = document.getElementById("vid-mini-title");
+
+  if (!modal || !mainVid || !mini || !miniVid) return;
+
+  // Transfer playback to mini player
+  const src  = mainVid.src;
+  const time = mainVid.currentTime;
+  mainVid.pause();
+
+  miniVid.src         = src;
+  miniVid.currentTime = time;
+  miniVid.play().catch(()=>{});
+  if (miniTitle && title) miniTitle.textContent = title.textContent;
+
+  // Hide modal, show mini
+  modal.style.display = "none";
+  mini.style.display  = "block";
+};
+
+window.vidRestoreFromMini = function() {
+  const modal   = document.getElementById("video-modal-overlay");
+  const mainVid = document.getElementById("modal-video-el");
+  const mini    = document.getElementById("vid-mini-player");
+  const miniVid = document.getElementById("vid-mini-el");
+
+  if (!modal || !mainVid || !mini || !miniVid) return;
+
+  // Transfer back to main player
+  const src  = miniVid.src;
+  const time = miniVid.currentTime;
+  miniVid.pause();
+
+  mainVid.src         = src;
+  mainVid.currentTime = time;
+  mainVid.play().catch(()=>{});
+
+  mini.style.display  = "none";
+  modal.style.display = "flex";
+};
+
+window.closeVidMini = function() {
+  const mini    = document.getElementById("vid-mini-player");
+  const miniVid = document.getElementById("vid-mini-el");
+  if (miniVid) { miniVid.pause(); miniVid.src = ""; }
+  if (mini)    { mini.style.display = "none"; }
+};
+
 window.vidQueueAddCurrent = function() {
   let picker = document.getElementById("vid-queue-picker");
   if (picker) { picker.remove(); return; }
@@ -750,6 +818,59 @@ window.vidQueueAddIdx = function(i) {
   renderVidQueue();
   const row = document.getElementById("vpick-" + i);
   if (row) { row.style.background = "#1a3d2b"; row.insertAdjacentHTML("beforeend", "<span style=\"color:var(--accent);font-size:12px;margin-left:auto;\">\u2713</span>"); }
+};
+
+window.vidMinimise = function() {
+  const modal   = document.getElementById("video-modal-overlay");
+  const mainVid = document.getElementById("modal-video-el");
+  const mini    = document.getElementById("vid-mini-player");
+  const miniVid = document.getElementById("vid-mini-el");
+  const title   = document.getElementById("modal-video-title");
+  const miniTitle = document.getElementById("vid-mini-title");
+
+  if (!modal || !mainVid || !mini || !miniVid) return;
+
+  // Transfer playback to mini player
+  const src  = mainVid.src;
+  const time = mainVid.currentTime;
+  mainVid.pause();
+
+  miniVid.src         = src;
+  miniVid.currentTime = time;
+  miniVid.play().catch(()=>{});
+  if (miniTitle && title) miniTitle.textContent = title.textContent;
+
+  // Hide modal, show mini
+  modal.style.display = "none";
+  mini.style.display  = "block";
+};
+
+window.vidRestoreFromMini = function() {
+  const modal   = document.getElementById("video-modal-overlay");
+  const mainVid = document.getElementById("modal-video-el");
+  const mini    = document.getElementById("vid-mini-player");
+  const miniVid = document.getElementById("vid-mini-el");
+
+  if (!modal || !mainVid || !mini || !miniVid) return;
+
+  // Transfer back to main player
+  const src  = miniVid.src;
+  const time = miniVid.currentTime;
+  miniVid.pause();
+
+  mainVid.src         = src;
+  mainVid.currentTime = time;
+  mainVid.play().catch(()=>{});
+
+  mini.style.display  = "none";
+  modal.style.display = "flex";
+};
+
+window.closeVidMini = function() {
+  const mini    = document.getElementById("vid-mini-player");
+  const miniVid = document.getElementById("vid-mini-el");
+  if (miniVid) { miniVid.pause(); miniVid.src = ""; }
+  if (mini)    { mini.style.display = "none"; }
 };
 
 window.vidQueueAddCurrent = function() {
