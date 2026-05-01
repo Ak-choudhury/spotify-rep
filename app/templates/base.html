@@ -815,13 +815,21 @@ function loadPage(url) {
     .then(r => r.text())
     .then(html => {
       const content = document.getElementById("content");
-      content.innerHTML = html;
-      content.querySelectorAll("script").forEach(old => {
-        const s = document.createElement("script");
-        if (old.src) s.src = old.src;
-        else s.textContent = old.textContent;
-        document.body.appendChild(s);
-        old.remove();
+      const tmp = document.createElement('div');
+      tmp.innerHTML = html;
+      const scripts = [...tmp.querySelectorAll('script')];
+      scripts.forEach(s => s.remove());
+      content.innerHTML = tmp.innerHTML;
+      content.scrollTop = 0;
+      window.scrollTo(0, 0);
+      scripts.forEach(s => {
+        if (s.src) {
+          const el = document.createElement('script');
+          el.src = s.src;
+          document.body.appendChild(el);
+        } else {
+          try { eval(s.textContent); } catch(e) { console.error('Script error:', e); }
+        }
       });
     });
 }

@@ -551,6 +551,112 @@ document.getElementById('atp-overlay').addEventListener('click', e => {
   if (e.target.id === 'atp-overlay') atpClose();
 });
 
+/* ── AUDIO / VIDEO TAB SWITCH ── */
+let _videoLoaded = false;
+let _allVideos   = [];
+let _videoIndex  = 0;
+
+window.switchTab = function(tab) {
+  const isVideo = tab === 'video';
+  document.getElementById('audio-section').style.display = isVideo ? 'none' : 'block';
+  document.getElementById('video-section').style.display = isVideo ? 'block' : 'none';
+  document.getElementById('tab-audio').style.background  = isVideo ? 'transparent' : 'var(--accent)';
+  document.getElementById('tab-audio').style.color       = isVideo ? '#aaa' : '#000';
+  document.getElementById('tab-video').style.background  = isVideo ? 'var(--accent)' : 'transparent';
+  document.getElementById('tab-video').style.color       = isVideo ? '#000' : '#aaa';
+  if (isVideo && !_videoLoaded) window.loadVideos();
+};
+
+window.loadVideos = async function() {
+  _videoLoaded = true;
+  const grid = document.getElementById('video-grid');
+  const res  = await fetch('/library/videos/json', { credentials: 'same-origin' });
+  if (!res.ok) { grid.innerHTML = '<div style="color:#555;text-align:center;padding:40px;grid-column:1/-1;">Failed to load videos</div>'; return; }
+  _allVideos = await res.json();
+  if (!_allVideos.length) {
+    grid.innerHTML = '<div style="color:#555;text-align:center;padding:60px 20px;grid-column:1/-1;"><p style="font-size:40px;">🎬</p><p>No videos yet</p><p style="font-size:12px;margin-top:8px;">Add MP4/MOV files to <code>/music/videos/</code></p></div>';
+    return;
+  }
+  grid.innerHTML = _allVideos.map((v, i) => `
+    <div onclick="openVideoModal(${i})"
+         style="background:#1e1e1e;border-radius:10px;overflow:hidden;cursor:pointer;transition:.15s;position:relative;"
+         onmouseover="this.style.background='#252525'"
+         onmouseout="this.style.background='#1e1e1e'">
+      <div style="width:100%;aspect-ratio:9/16;background:linear-gradient(135deg,#1a1a2a,#0a0a14);display:flex;align-items:center;justify-content:center;position:relative;">
+        <div style="width:44px;height:44px;background:rgba(29,185,84,.85);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;">▶</div>
+        <div style="position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,.8);color:#fff;font-size:10px;padding:2px 6px;border-radius:4px;">Video</div>
+      </div>
+      <div style="padding:10px;">
+        <h4 style="margin:0 0 3px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${v.name}</h4>
+        <p style="color:#aaa;margin:0;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${v.artist}</p>
+      </div>
+    </div>`).join('');
+};
+
+window.openVideoModal = function(idx) {
+  _videoIndex = idx;
+  const v = _allVideos[idx];
+  if (!v) return;
+  let modal = document.getElementById('video-modal-overlay');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'video-modal-overlay';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.95);z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;';
+    modal.innerHTML = `
+      <div style="position:relative;width:min(380px,88vw);background:#000;border-radius:14px;overflow:hidden;box-shadow:0 0 60px rgba(0,0,0,.8);">
+        <video id="modal-video-el" controls autoplay playsinline
+               style="width:100%;aspect-ratio:9/16;object-fit:contain;display:block;background:#000;max-height:70vh;">
+          Your browser does not support video.
+        </video>
+        <button onclick="closeVideoModal()"
+                style="position:absolute;top:10px;right:10px;width:32px;height:32px;background:rgba(0,0,0,.7);border:none;border-radius:50%;color:white;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:10;">✕</button>
+      </div>
+      <div style="text-align:center;max-width:380px;padding:0 16px;">
+        <h3 id="modal-video-title" style="margin:0 0 4px;font-size:15px;"></h3>
+        <p id="modal-video-artist" style="margin:0;font-size:12px;color:#aaa;"></p>
+      </div>
+      <div style="display:flex;gap:12px;align-items:center;">
+        <button onclick="prevVideo()" style="padding:9px 22px;background:#2a2a2a;color:white;border:1px solid #444;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;">← Prev</button>
+        <span id="modal-video-count" style="font-size:12px;color:#aaa;"></span>
+        <button onclick="nextVideo()" style="padding:9px 22px;background:#2a2a2a;color:white;border:1px solid #444;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;">Next →</button>
+      </div>`;
+    modal.addEventListener('click', e => { if (e.target === modal) closeVideoModal(); });
+    document.body.appendChild(modal);
+  }
+  _setVideoModalTrack(idx);
+  modal.style.display = 'flex';
+};
+
+function _setVideoModalTrack(idx) {
+  _videoIndex = idx;
+  const v   = _allVideos[idx];
+  const vid = document.getElementById('modal-video-el');
+  if (vid) { vid.src = v.file; vid.load(); vid.play().catch(()=>{}); }
+  const title  = document.getElementById('modal-video-title');
+  const artist = document.getElementById('modal-video-artist');
+  const count  = document.getElementById('modal-video-count');
+  if (title)  title.textContent  = v.name;
+  if (artist) artist.textContent = v.artist;
+  if (count)  count.textContent  = (idx + 1) + ' / ' + _allVideos.length;
+}
+
+window.prevVideo = function() { if (_videoIndex > 0) _setVideoModalTrack(_videoIndex - 1); };
+window.nextVideo = function() { if (_videoIndex < _allVideos.length - 1) _setVideoModalTrack(_videoIndex + 1); };
+window.closeVideoModal = function() {
+  const vid = document.getElementById('modal-video-el');
+  if (vid) { vid.pause(); vid.src = ''; }
+  const modal = document.getElementById('video-modal-overlay');
+  if (modal) modal.style.display = 'none';
+};
+
+document.addEventListener('keydown', e => {
+  const modal = document.getElementById('video-modal-overlay');
+  if (!modal || modal.style.display === 'none') return;
+  if (e.key === 'ArrowRight') window.nextVideo();
+  if (e.key === 'ArrowLeft')  window.prevVideo();
+  if (e.key === 'Escape')     window.closeVideoModal();
+});
+
 /* ── DOWNLOAD TRACK (home page) ── */
 window.libDownloadTrack = function(audioUrl, thumbUrl, trackId, trackIdx, name, artist, btn) {
   if (typeof OfflineManager === 'undefined') {
