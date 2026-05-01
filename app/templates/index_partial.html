@@ -177,7 +177,23 @@
 </div>
 
 <div style="padding:4px 18px 10px 18px;">
-  <h3 style="margin:0 0 14px;font-size:16px;color:#ccc;">All Tracks</h3>
+  <!-- Audio / Video toggle -->
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+    <div style="display:flex;background:#252525;padding:4px;border-radius:8px;gap:4px;">
+      <button id="tab-audio" onclick="switchTab('audio')"
+              style="padding:7px 18px;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-weight:700;font-family:Arial,sans-serif;background:var(--accent);color:#000;transition:.15s;">
+        Audio
+      </button>
+      <button id="tab-video" onclick="switchTab('video')"
+              style="padding:7px 18px;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-weight:700;font-family:Arial,sans-serif;background:transparent;color:#aaa;transition:.15s;">
+        Video
+      </button>
+    </div>
+    <span id="tab-hint" style="font-size:12px;color:#555;">Hold Shift/Ctrl and click cards to multi-select</span>
+  </div>
+
+  <!-- AUDIO SECTION -->
+  <div id="audio-section">
   <div class="lib-grid" id="lib-grid">
     {% for t in tracks %}
     <div class="lib-card"
@@ -213,6 +229,17 @@
     </div>
     {% endfor %}
   </div>
+  </div><!-- end audio-section -->
+
+  <!-- VIDEO SECTION -->
+  <div id="video-section" style="display:none;">
+    <div id="video-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px;">
+      <div style="color:#555;text-align:center;padding:40px;grid-column:1/-1;font-size:13px;">
+        Loading videos…
+      </div>
+    </div>
+  </div>
+
 </div>
 
 <!-- ══════════════════════════════════════
@@ -526,7 +553,10 @@ document.getElementById('atp-overlay').addEventListener('click', e => {
 
 /* ── DOWNLOAD TRACK (home page) ── */
 window.libDownloadTrack = function(audioUrl, thumbUrl, trackId, trackIdx, name, artist, btn) {
-  if (typeof OfflineManager === 'undefined') { console.warn('OfflineManager not ready'); return; }
+  if (typeof OfflineManager === 'undefined') {
+    alert('Offline support not available — make sure you are on HTTPS');
+    return;
+  }
   if (OfflineManager.isDownloaded(trackId)) {
     loadPage('/offline');
     return;

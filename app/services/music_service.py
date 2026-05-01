@@ -5,6 +5,10 @@ from app.models import Track, PlaylistTrack
 from app.utils.thumbnail import extract_thumbnail
 from app.config import Config
 
+AUDIO_EXTS = {'.mp3', '.m4a', '.aac', '.flac', '.wav', '.ogg'}
+VIDEO_EXTS = {'.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v'}
+
+
 def get_mp3_artist(file_path):
     try:
         from mutagen.id3 import ID3, TPE1, TPE2
@@ -17,10 +21,25 @@ def get_mp3_artist(file_path):
         pass
     return "Unknown"
 
+
+def get_video_artist(file_path):
+    """Try to read artist from video metadata, fallback to Unknown."""
+    try:
+        from mutagen.mp4 import MP4
+        tags = MP4(file_path)
+        artist = tags.get('\xa9ART', [None])[0]
+        if artist:
+            return str(artist).strip()
+    except Exception:
+        pass
+    return "Unknown"
+
+
 class MusicService:
     """
-    Handles music scanning and database population.
+    Handles music and video scanning and database population.
     """
+
     @staticmethod
     def scan_music_library() -> None:
         lock_path = "/tmp/music_scan.lock"
@@ -29,38 +48,63 @@ class MusicService:
             fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
+
         try:
             db.create_all()
-            if not os.path.exists(Config.music_path):
+
+            # ── Scan audio files ─────────────────────────────────────
+            if os.path.exists(Config.music_path):
+                for filename in os.listdir(Config.music_path):
+                    ext = os.path.splitext(filename)[1].lower()
+                    if ext not in AUDIO_EXTS:
+                        continue
+                    file_path = os.path.join(Config.music_path, filename)
+                    if Track.query.filter_by(file_path=file_path).first():
+                        continue
+                    track_name = os.path.splitext(filename)[0]
+                    thumbnail  = extract_thumbnail(file_path, Config.thumbnail_path)
+                    db.session.add(Track(
+                        name       = track_name,
+                        artist     = get_mp3_artist(file_path),
+                        file_path  = file_path,
+                        thumbnail_path = thumbnail,
+                        media_type = 'audio'
+                    ))
+            else:
                 print("Music folder not found:", Config.music_path)
-                return
 
-            # ── Add new tracks ──────────────────────────────────────
-            for filename in os.listdir(Config.music_path):
-                if not filename.lower().endswith(".mp3"):
-                    continue
-                file_path = os.path.join(Config.music_path, filename)
-                if Track.query.filter_by(file_path=file_path).first():
-                    continue
-                track_name = os.path.splitext(filename)[0]
-                thumbnail  = extract_thumbnail(file_path, Config.thumbnail_path)
-                db.session.add(Track(
-                    name           = track_name,
-                    artist         = "Unknown",
-                    file_path      = file_path,
-                    thumbnail_path = thumbnail
-                ))
+            # ── Scan video files ─────────────────────────────────────
+            video_path = os.path.join(Config.music_path, 'videos')
+            if os.path.exists(video_path):
+                for filename in os.listdir(video_path):
+                    ext = os.path.splitext(filename)[1].lower()
+                    if ext not in VIDEO_EXTS:
+                        continue
+                    file_path = os.path.join(video_path, filename)
+                    if Track.query.filter_by(file_path=file_path).first():
+                        continue
+                    track_name = os.path.splitext(filename)[0]
+                    db.session.add(Track(
+                        name       = track_name,
+                        artist     = get_video_artist(file_path),
+                        file_path  = file_path,
+                        thumbnail_path = None,
+                        media_type = 'video'
+                    ))
+            else:
+                print("Video folder not found (will create):", video_path)
+                os.makedirs(video_path, exist_ok=True)
 
-            # ── Remove deleted tracks ───────────────────────────────
+            # ── Remove deleted tracks ────────────────────────────────
             for track in Track.query.all():
                 if not os.path.exists(track.file_path):
-                    # Remove from playlists first
                     PlaylistTrack.query.filter_by(track_id=track.id).delete()
                     db.session.delete(track)
                     print(f"Removed deleted track: {track.name}")
 
             db.session.commit()
             print("Music scan complete.")
+
         except Exception as e:
             db.session.rollback()
             print("Music scan error:", e)

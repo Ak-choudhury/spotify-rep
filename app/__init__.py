@@ -9,6 +9,7 @@ from app.routes import (
     stream_bp
 )
 from app.routes.offline_routes import offline_bp
+from app.routes.video_routes import video_bp
 from apscheduler.schedulers.background import BackgroundScheduler
 import atexit
 
@@ -32,6 +33,7 @@ def create_app() -> Flask:
     app.register_blueprint(playlist_bp)
     app.register_blueprint(stream_bp)
     app.register_blueprint(offline_bp)
+    app.register_blueprint(video_bp)
 
     # ── Auto-sync every 5 minutes ──────────────────────────────
     from app.services.music_service import MusicService
