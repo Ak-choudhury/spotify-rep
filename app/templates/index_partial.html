@@ -12,10 +12,10 @@
   gap:18px; padding:0 18px 24px 18px;
 }
 .lib-card {
-  background:#1e1e1e; padding:12px; border-radius:10px;
+  background:var(--card); padding:12px; border-radius:10px;
   cursor:pointer; transition:.15s; position:relative;
 }
-.lib-card:hover { background:#252525; }
+.lib-card:hover { background:color-mix(in srgb, var(--card) 85%, white); }
 .lib-card img {
   width:100%; height:160px; border-radius:8px;
   object-fit:cover; display:block; margin-bottom:8px;
@@ -34,14 +34,14 @@
   font-size:11px; cursor:pointer; font-weight:600;
   font-family:Arial,sans-serif; transition:.12s;
 }
-.lib-btn-playlist { background:#1a3d2b; color:#1db954; border:1px solid #1db954 !important; }
-.lib-btn-playlist:hover { background:#1db954; color:#000; }
-.lib-btn-queue { background:#2a2a2a; color:#ccc; border:1px solid #444 !important; }
-.lib-btn-queue:hover { background:#3a3a3a; color:#fff; }
-.lib-btn-preload { background:#1a2a3d; color:#5ba3f5; border:1px solid #2a4a6d !important; }
-.lib-btn-preload:hover { background:#2a4a6d; color:#fff; }
+.lib-btn-playlist { background:color-mix(in srgb, var(--accent) 12%, #1a1a1a); color:var(--accent); border:1px solid var(--accent) !important; }
+.lib-btn-playlist:hover { background:var(--accent); color:#000; }
+.lib-btn-queue { background:color-mix(in srgb, var(--accent) 12%, #1a1a1a); color:var(--accent); border:1px solid var(--accent) !important; }
+.lib-btn-queue:hover { background:var(--accent); color:#000; }
+.lib-btn-preload { background:color-mix(in srgb, var(--accent) 12%, #1a1a1a); color:var(--accent); border:1px solid var(--accent) !important; }
+.lib-btn-preload:hover { background:var(--accent); color:#000; }
 .lib-btn-preload.loading { color:#aaa; cursor:wait; }
-.lib-btn-preload.ready   { background:#1a3d2b; color:var(--accent); border-color:var(--accent) !important; }
+.lib-btn-preload.ready   { background:#1a2a3d; color:var(--accent); border-color:var(--accent) !important; }
 .lib-preload-bar-wrap {
   height:3px; background:#2a2a2a; border-radius:2px;
   margin-top:6px; overflow:hidden; display:none;
@@ -51,7 +51,7 @@
 .lib-card.now-playing { outline:2px solid var(--accent); }
 .lib-card.now-playing::after {
   content:"Now Playing"; position:absolute; top:8px; right:8px;
-  background:var(--accent); color:black; font-size:10px;
+  background:var(--accent); color:white; font-size:10px;
   font-weight:bold; padding:2px 7px; border-radius:10px;
 }
 
@@ -70,7 +70,6 @@
   border:1px solid #2a2a2a; overflow:hidden;
 }
 
-/* Header */
 .atp-header {
   padding:18px 20px 14px;
   border-bottom:1px solid #2a2a2a;
@@ -78,7 +77,6 @@
 .atp-header h3 { margin:0 0 4px; font-size:16px; }
 .atp-header p  { margin:0; font-size:12px; color:#777; }
 
-/* Step indicator */
 .atp-steps {
   display:flex; gap:0; padding:0 20px;
   border-bottom:1px solid #2a2a2a;
@@ -86,34 +84,27 @@
 .atp-step {
   flex:1; padding:10px 0; text-align:center;
   font-size:12px; font-weight:700; color:#555;
-  border-bottom:2px solid transparent;
-  transition:.15s;
+  border-bottom:2px solid transparent; transition:.15s;
 }
 .atp-step.active { color:var(--accent); border-bottom-color:var(--accent); }
-.atp-step.done   { color:#1db954; }
+.atp-step.done   { color:var(--accent); }
 
-/* Body */
 .atp-body { flex:1; overflow:hidden; display:flex; flex-direction:column; }
 
-/* Step panels */
 .atp-panel { display:none; flex-direction:column; flex:1; overflow:hidden; padding:14px 20px; gap:10px; }
 .atp-panel.active { display:flex; }
 
-/* Search */
 .atp-search {
   padding:9px 12px; background:#252525; color:white;
   border:1px solid #333; border-radius:8px; font-size:13px;
   outline:none; width:100%;
 }
 
-/* List */
 .atp-list {
   overflow-y:auto; flex:1;
-  display:flex; flex-direction:column; gap:3px;
-  min-height:0;
+  display:flex; flex-direction:column; gap:3px; min-height:0;
 }
 
-/* Row — LARGE tap targets */
 .atp-row {
   display:flex; align-items:center; gap:12px;
   padding:10px 12px; border-radius:9px;
@@ -122,25 +113,20 @@
   border:2px solid transparent;
 }
 .atp-row:hover  { background:#2e2e2e; }
-.atp-row.sel    { background:#1a3d2b; border-color:var(--accent); }
+.atp-row.sel    { background:#1a2a3d; border-color:var(--accent); }
 .atp-row img    { width:40px; height:40px; border-radius:6px; object-fit:cover; flex-shrink:0; }
 .atp-row-info   { flex:1; min-width:0; }
 .atp-row-name   { font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .atp-row-sub    { font-size:11px; color:#aaa; margin-top:1px; }
 
-/* Checkbox circle */
 .atp-chk {
   width:22px; height:22px; border-radius:50%;
   border:2px solid #555; display:flex;
   align-items:center; justify-content:center;
-  font-size:13px; flex-shrink:0; transition:.12s;
-  color:transparent;
+  font-size:13px; flex-shrink:0; transition:.12s; color:transparent;
 }
-.atp-row.sel .atp-chk {
-  background:var(--accent); border-color:var(--accent); color:#000;
-}
+.atp-row.sel .atp-chk { background:var(--accent); border-color:var(--accent); color:#000; }
 
-/* Footer */
 .atp-footer {
   padding:14px 20px; border-top:1px solid #2a2a2a;
   display:flex; justify-content:space-between; align-items:center; gap:10px;
@@ -155,29 +141,85 @@
 .atp-btn-cancel { background:#252525; color:#aaa; border:1px solid #333; }
 .atp-btn-cancel:hover { background:#333; }
 .atp-btn-next   { background:var(--accent); color:#000; }
-.atp-btn-next:hover:not(:disabled) { background:#1ed760; }
+.atp-btn-next:hover:not(:disabled) { filter:brightness(1.15); }
 .atp-btn-next:disabled { opacity:.4; cursor:not-allowed; }
 .atp-btn-back   { background:#252525; color:#aaa; border:1px solid #333; }
 .atp-btn-back:hover { background:#333; }
+
+/* ── SETTINGS MODAL ── */
+.settings-overlay {
+  display:none; position:fixed; inset:0;
+  background:rgba(0,0,0,.85); z-index:3000;
+  align-items:center; justify-content:center;
+}
+.settings-overlay.open { display:flex; }
+.settings-box {
+  background:#1a1a1a; border-radius:14px;
+  width:min(460px,94vw); max-height:88vh;
+  display:flex; flex-direction:column;
+  border:1px solid #2a2a2a; overflow:hidden;
+}
+.settings-header {
+  padding:16px 20px; border-bottom:1px solid #2a2a2a;
+  display:flex; justify-content:space-between; align-items:center;
+}
+.settings-header h3 { margin:0; font-size:16px; }
+.settings-body { padding:20px; overflow-y:auto; display:flex; flex-direction:column; gap:22px; }
+.settings-section-title {
+  font-size:11px; font-weight:700; color:#666;
+  text-transform:uppercase; letter-spacing:.6px; margin-bottom:12px;
+}
+.colour-swatches { display:flex; flex-wrap:wrap; gap:10px; }
+.colour-swatch {
+  width:42px; height:42px; border-radius:10px; cursor:pointer;
+  border:3px solid transparent; transition:.15s; position:relative;
+  flex-shrink:0;
+}
+.colour-swatch:hover { transform:scale(1.08); }
+.colour-swatch.active { border-color:white; transform:scale(1.12); }
+.colour-swatch.active::after {
+  content:"✓"; position:absolute; inset:0;
+  display:flex; align-items:center; justify-content:center;
+  color:white; font-size:15px; font-weight:bold;
+  text-shadow:0 1px 4px rgba(0,0,0,.9);
+}
+.custom-colour-row {
+  display:flex; align-items:center; gap:12px; margin-top:12px;
+}
+.custom-colour-row label { font-size:13px; color:#aaa; flex:1; }
+.theme-btn {
+  padding:7px 12px; background:#252525; color:#ccc;
+  border:1px solid #333; border-radius:8px; cursor:pointer;
+  font-size:12px; font-weight:600; transition:.15s; font-family:Arial,sans-serif;
+}
+.theme-btn:hover { background:var(--accent); color:#000; border-color:var(--accent); }
+.custom-colour-row input[type=color] {
+  width:42px; height:42px; border:2px solid #333; border-radius:10px;
+  cursor:pointer; background:none; padding:2px;
+}
 </style>
 
 <!-- HEADER -->
 <div class="lib-header">
   <h2>Welcome, {{ current_user.username }}</h2>
-  <form method="get"
-        onsubmit="loadPage('/library?search='+encodeURIComponent(this.search.value));return false;"
-        style="display:flex;">
-    <input type="text" name="search" value="{{ search }}"
-           placeholder="Search tracks…"
-           style="padding:9px 12px;background:#2a2a2a;color:white;border:1px solid #333;border-radius:6px 0 0 6px;font-size:14px;outline:none;">
-    <button style="padding:9px 14px;background:var(--accent);border:none;border-radius:0 6px 6px 0;cursor:pointer;font-weight:600;color:#000;font-size:13px;">
-      Search
-    </button>
-  </form>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+    <form method="get"
+          onsubmit="loadPage('/library?search='+encodeURIComponent(this.search.value));return false;"
+          style="display:flex;">
+      <input type="text" name="search" value="{{ search }}"
+             placeholder="Search tracks…"
+             style="padding:9px 12px;background:#2a2a2a;color:white;border:1px solid #333;border-radius:6px 0 0 6px;font-size:14px;outline:none;">
+      <button style="padding:9px 14px;background:var(--accent);border:none;border-radius:0 6px 6px 0;cursor:pointer;font-weight:600;color:#000;font-size:13px;">
+        Search
+      </button>
+    </form>
+    <button onclick="openSettings()"
+            title="Settings"
+            style="padding:9px 12px;background:#2a2a2a;border:1px solid #333;border-radius:8px;cursor:pointer;color:#ccc;font-size:16px;line-height:1;transition:.15s;">⚙️</button>
+  </div>
 </div>
 
 <div style="padding:4px 18px 10px 18px;">
-  <!-- Audio / Video toggle -->
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
     <div style="display:flex;background:#252525;padding:4px;border-radius:8px;gap:4px;">
       <button id="tab-audio" onclick="switchTab('audio')"
@@ -207,18 +249,18 @@
          id="lib-card-{{ t.id }}"
          data-index="{{ loop.index0 }}"
          data-track-id="{{ t.id }}"
-         onclick="playFromLibrary({{ loop.index0 }});">
+         onclick="playFromLibrary({{ t.id }}, true);">
       <img src="{{ url_for('stream.thumbnail', track_id=t.id) }}"
            onerror="this.src='/static/img/placeholder.png';">
-      <h4>{{ t.name }}</h4>
-      <p>{{ t.artist }}</p>
+      <h4 class="mq">{{ t.name }}</h4>
+      <p class="mq" style="color:#aaa;margin:0 0 10px;">{{ t.artist }}</p>
       <div class="lib-card-actions" onclick="event.stopPropagation();">
         <button class="lib-btn-playlist"
                 onclick="openAddModal({{ t.id }}, '{{ t.name|e }}')">
           + Playlist
         </button>
         <button class="lib-btn-queue"
-                onclick="libAddToQueue({{ loop.index0 }}, this)">
+                onclick="libAddToQueue({{ t.id }}, this, true)">
           + Queue
         </button>
       </div>
@@ -288,22 +330,15 @@
 ══════════════════════════════════════ -->
 <div class="atp-overlay" id="atp-overlay">
   <div class="atp-box">
-
-    <!-- Header -->
     <div class="atp-header">
       <h3 id="atp-title">Add to Playlist</h3>
       <p id="atp-sub">Step 1: choose tracks &rarr; Step 2: choose playlists</p>
     </div>
-
-    <!-- Step tabs -->
     <div class="atp-steps">
       <div class="atp-step active" id="step-tab-1">1 &nbsp;Select Tracks</div>
       <div class="atp-step"        id="step-tab-2">2 &nbsp;Select Playlists</div>
     </div>
-
     <div class="atp-body">
-
-      <!-- STEP 1: tracks -->
       <div class="atp-panel active" id="atp-step-1">
         <input class="atp-search" type="text"
                placeholder="Search tracks…"
@@ -311,15 +346,10 @@
                id="atp-track-search">
         <div class="atp-list" id="atp-track-list"></div>
       </div>
-
-      <!-- STEP 2: playlists -->
       <div class="atp-panel" id="atp-step-2">
         <div class="atp-list" id="atp-pl-list"></div>
       </div>
-
     </div>
-
-    <!-- Footer -->
     <div class="atp-footer">
       <div class="atp-footer-info" id="atp-footer-info">0 tracks selected</div>
       <div class="atp-footer-btns">
@@ -328,6 +358,171 @@
         <button class="atp-btn atp-btn-next"   id="atp-btn-next"   onclick="atpNext()" disabled>Next</button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     SETTINGS MODAL
+══════════════════════════════════════ -->
+<div class="settings-overlay" id="settings-overlay">
+  <div class="settings-box">
+    <div class="settings-header">
+      <h3>⚙️ Settings</h3>
+      <button onclick="closeSettings()"
+              style="background:none;border:none;color:#aaa;font-size:20px;cursor:pointer;line-height:1;">✕</button>
+    </div>
+    <div class="settings-body">
+
+      <!-- Quick Themes -->
+      <div>
+        <div class="settings-section-title">Quick Themes</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button onclick="applyTheme('default')"  class="theme-btn">⬛ Default</button>
+          <button onclick="applyTheme('ocean')"    class="theme-btn">🌊 Ocean</button>
+          <button onclick="applyTheme('forest')"   class="theme-btn">🌿 Forest</button>
+          <button onclick="applyTheme('sunset')"   class="theme-btn">🌅 Sunset</button>
+          <button onclick="applyTheme('midnight')" class="theme-btn">🌙 Midnight</button>
+          <button onclick="applyTheme('rose')"     class="theme-btn">🌸 Rose</button>
+        </div>
+      </div>
+
+      <!-- Accent Colour -->
+      <div>
+        <div class="settings-section-title">Accent Colour</div>
+        <div class="colour-swatches" id="colour-swatches">
+          <div class="colour-swatch" style="background:#1565c0;" data-colour="#1565c0" onclick="setAccent('#1565c0',this)"></div>
+          <div class="colour-swatch" style="background:#1976d2;" data-colour="#1976d2" onclick="setAccent('#1976d2',this)"></div>
+          <div class="colour-swatch" style="background:#0288d1;" data-colour="#0288d1" onclick="setAccent('#0288d1',this)"></div>
+          <div class="colour-swatch" style="background:#1db954;" data-colour="#1db954" onclick="setAccent('#1db954',this)"></div>
+          <div class="colour-swatch" style="background:#00bcd4;" data-colour="#00bcd4" onclick="setAccent('#00bcd4',this)"></div>
+          <div class="colour-swatch" style="background:#7c4dff;" data-colour="#7c4dff" onclick="setAccent('#7c4dff',this)"></div>
+          <div class="colour-swatch" style="background:#e91e63;" data-colour="#e91e63" onclick="setAccent('#e91e63',this)"></div>
+          <div class="colour-swatch" style="background:#ff6d00;" data-colour="#ff6d00" onclick="setAccent('#ff6d00',this)"></div>
+          <div class="colour-swatch" style="background:#ffd600;" data-colour="#ffd600" onclick="setAccent('#ffd600',this)"></div>
+          <div class="colour-swatch" style="background:#f44336;" data-colour="#f44336" onclick="setAccent('#f44336',this)"></div>
+        </div>
+        <div class="custom-colour-row">
+          <label>Custom colour</label>
+          <input type="color" id="custom-colour-picker" value="#1565c0" oninput="setAccent(this.value,null)">
+        </div>
+      </div>
+
+      <!-- Card Colour -->
+      <div>
+        <div class="settings-section-title">Card Colour</div>
+        <div class="colour-swatches" id="card-swatches">
+          <div class="colour-swatch" style="background:#1e1e1e;" data-colour="#1e1e1e" onclick="setCard('#1e1e1e',this)"></div>
+          <div class="colour-swatch" style="background:#1a1a2e;" data-colour="#1a1a2e" onclick="setCard('#1a1a2e',this)"></div>
+          <div class="colour-swatch" style="background:#1a2e1a;" data-colour="#1a2e1a" onclick="setCard('#1a2e1a',this)"></div>
+          <div class="colour-swatch" style="background:#2e1a1a;" data-colour="#2e1a1a" onclick="setCard('#2e1a1a',this)"></div>
+          <div class="colour-swatch" style="background:#252525;" data-colour="#252525" onclick="setCard('#252525',this)"></div>
+          <div class="colour-swatch" style="background:#1a1a3d;" data-colour="#1a1a3d" onclick="setCard('#1a1a3d',this)"></div>
+          <div class="colour-swatch" style="background:#2d1b3d;" data-colour="#2d1b3d" onclick="setCard('#2d1b3d',this)"></div>
+          <div class="colour-swatch" style="background:#0a1628;" data-colour="#0a1628" onclick="setCard('#0a1628',this)"></div>
+        </div>
+        <div class="custom-colour-row">
+          <label>Custom card</label>
+          <input type="color" id="custom-card-picker" value="#1e1e1e" oninput="setCard(this.value,null)">
+        </div>
+      </div>
+
+      <!-- Background Colour -->
+      <div>
+        <div class="settings-section-title">Background Colour</div>
+        <div class="colour-swatches" id="bg-swatches">
+          <div class="colour-swatch" style="background:#121212;" data-colour="#121212" onclick="setBg('#121212',this)"></div>
+          <div class="colour-swatch" style="background:#0a0a1a;" data-colour="#0a0a1a" onclick="setBg('#0a0a1a',this)"></div>
+          <div class="colour-swatch" style="background:#0d1117;" data-colour="#0d1117" onclick="setBg('#0d1117',this)"></div>
+          <div class="colour-swatch" style="background:#0a1a0a;" data-colour="#0a1a0a" onclick="setBg('#0a1a0a',this)"></div>
+          <div class="colour-swatch" style="background:#1a0a0a;" data-colour="#1a0a0a" onclick="setBg('#1a0a0a',this)"></div>
+          <div class="colour-swatch" style="background:#000000;" data-colour="#000000" onclick="setBg('#000000',this)"></div>
+          <div class="colour-swatch" style="background:#181825;" data-colour="#181825" onclick="setBg('#181825',this)"></div>
+          <div class="colour-swatch" style="background:#03071e;" data-colour="#03071e" onclick="setBg('#03071e',this)"></div>
+        </div>
+        <div class="custom-colour-row">
+          <label>Custom background</label>
+          <input type="color" id="custom-bg-picker" value="#121212" oninput="setBg(this.value,null)">
+        </div>
+      </div>
+
+      <!-- Reset -->
+      <div>
+        <button onclick="resetAllSettings()"
+                style="width:100%;padding:10px;background:#2a2a2a;color:#aaa;border:1px solid #444;border-radius:10px;cursor:pointer;font-size:13px;font-weight:700;font-family:Arial,sans-serif;transition:.15s;"
+                onmouseover="this.style.background='#333';this.style.color='#fff'"
+                onmouseout="this.style.background='#2a2a2a';this.style.color='#aaa'">
+          ↺ Reset All to Default
+        </button>
+      </div>
+
+      <!-- Logout -->
+      <div style="padding-top:16px;border-top:1px solid #2a2a2a;">
+        <a href="/logout"
+           style="display:block;width:100%;padding:11px;background:#3d1a1a;color:#e55;border:1px solid #e55;border-radius:10px;text-align:center;font-size:14px;font-weight:700;text-decoration:none;transition:.15s;box-sizing:border-box;"
+           onmouseover="this.style.background='#e55';this.style.color='#fff';"
+           onmouseout="this.style.background='#3d1a1a';this.style.color='#e55';">
+          🚪 Logout
+        </a>
+      </div>
+
+    </div>
+</div>
+</div>
+
+<!-- ══════════════════════════════════════
+     SETTINGS MODAL
+══════════════════════════════════════ -->
+<div class="settings-overlay" id="settings-overlay">
+  <div class="settings-box">
+    <div class="settings-header">
+      <h3>⚙️ Settings</h3>
+      <button onclick="closeSettings()"
+              style="background:none;border:none;color:#aaa;font-size:20px;cursor:pointer;line-height:1;">✕</button>
+    </div>
+    <div class="settings-body">
+      <!-- Quick Themes -->
+      <div>
+        <div class="settings-section-title">Quick Themes</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button onclick="applyTheme('default')"  class="theme-btn">⬛ Default</button>
+          <button onclick="applyTheme('ocean')"    class="theme-btn">🌊 Ocean</button>
+          <button onclick="applyTheme('forest')"   class="theme-btn">🌿 Forest</button>
+          <button onclick="applyTheme('sunset')"   class="theme-btn">🌅 Sunset</button>
+          <button onclick="applyTheme('midnight')" class="theme-btn">🌙 Midnight</button>
+          <button onclick="applyTheme('rose')"     class="theme-btn">🌸 Rose</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="settings-section-title">Accent Colour</div>
+        <div class="colour-swatches" id="colour-swatches">
+          <div class="colour-swatch" style="background:#1565c0;" data-colour="#1565c0" onclick="setAccent('#1565c0',this)" title="Navy Blue"></div>
+          <div class="colour-swatch" style="background:#1976d2;" data-colour="#1976d2" onclick="setAccent('#1976d2',this)" title="Blue"></div>
+          <div class="colour-swatch" style="background:#0288d1;" data-colour="#0288d1" onclick="setAccent('#0288d1',this)" title="Light Blue"></div>
+          <div class="colour-swatch" style="background:#1db954;" data-colour="#1db954" onclick="setAccent('#1db954',this)" title="Spotify Green"></div>
+          <div class="colour-swatch" style="background:#00bcd4;" data-colour="#00bcd4" onclick="setAccent('#00bcd4',this)" title="Cyan"></div>
+          <div class="colour-swatch" style="background:#7c4dff;" data-colour="#7c4dff" onclick="setAccent('#7c4dff',this)" title="Purple"></div>
+          <div class="colour-swatch" style="background:#e91e63;" data-colour="#e91e63" onclick="setAccent('#e91e63',this)" title="Pink"></div>
+          <div class="colour-swatch" style="background:#ff6d00;" data-colour="#ff6d00" onclick="setAccent('#ff6d00',this)" title="Orange"></div>
+          <div class="colour-swatch" style="background:#ffd600;" data-colour="#ffd600" onclick="setAccent('#ffd600',this)" title="Yellow"></div>
+          <div class="colour-swatch" style="background:#f44336;" data-colour="#f44336" onclick="setAccent('#f44336',this)" title="Red"></div>
+        </div>
+        <div class="custom-colour-row">
+          <label>Custom colour</label>
+          <input type="color" id="custom-colour-picker" value="#1565c0"
+                 oninput="setAccent(this.value, null)">
+        </div>
+      </div>
+    </div>
+      <!-- Logout -->
+      <div style="margin-top:6px; padding-top:16px; border-top:1px solid #2a2a2a;">
+        <a href="/logout"
+           style="display:block;width:100%;padding:11px;background:#3d1a1a;color:#e55;border:1px solid #e55;border-radius:10px;text-align:center;font-size:14px;font-weight:700;text-decoration:none;transition:.15s;box-sizing:border-box;"
+           onmouseover="this.style.background='#e55';this.style.color='#fff';"
+           onmouseout="this.style.background='#3d1a1a';this.style.color='#e55';">
+          🚪 Logout
+        </a>
+      </div>
 
   </div>
 </div>
@@ -346,7 +541,55 @@ window.tracks = [
   {% endfor %}
 ];
 window.currentIndex = 0;
-// Sync state.tracks so player uses this page's tracks
+
+window.libDownloadTrack = function(fileUrl, thumbUrl, trackId, trackIdx, trackName, trackArtist, btn) {
+  var wrap = document.getElementById('lib-preload-wrap-' + trackId);
+  var bar  = document.getElementById('lib-preload-bar-'  + trackId);
+  if (!wrap || !bar) return;
+  if (!navigator.serviceWorker || !navigator.serviceWorker.controller) {
+    btn.textContent = 'SW not ready';
+    setTimeout(function(){ btn.textContent = 'Download'; }, 2000);
+    return;
+  }
+  btn.classList.add('loading');
+  btn.textContent = 'Starting...';
+  wrap.style.display = 'block';
+  bar.style.width = '0%';
+  var onMsg = function(e) {
+    var d = e.data;
+    if (!d || String(d.trackId) !== String(trackId)) return;
+    if (d.type === 'DOWNLOAD_PROGRESS') {
+      var pct = d.total ? Math.round((d.received / d.total) * 100) : 0;
+      bar.style.width = pct + '%';
+      btn.textContent = pct + '%';
+    }
+    if (d.type === 'DOWNLOAD_COMPLETE') {
+      navigator.serviceWorker.removeEventListener('message', onMsg);
+      btn.textContent = 'Saved offline';
+      btn.classList.remove('loading');
+      btn.classList.add('ready');
+      bar.style.width = '100%';
+    }
+    if (d.type === 'DOWNLOAD_ERROR') {
+      navigator.serviceWorker.removeEventListener('message', onMsg);
+      btn.textContent = 'Failed - retry';
+      btn.classList.remove('loading');
+      wrap.style.display = 'none';
+      setTimeout(function(){ btn.textContent = 'Download'; }, 2500);
+    }
+  };
+  navigator.serviceWorker.addEventListener('message', onMsg);
+  navigator.serviceWorker.controller.postMessage({
+    type: 'DOWNLOAD_TRACK',
+    trackId: String(trackId),
+    audioUrl: fileUrl,
+    thumbUrl: thumbUrl
+  });
+};
+
+/* scan marquees after cards render */
+setTimeout(function(){ if(window.mqScan) mqScan(); }, 400);
+
 if (typeof state !== 'undefined') {
   state.tracks = window.tracks.slice();
   state.index  = 0;
@@ -362,8 +605,154 @@ const libPlaylists = [
   {% endfor %}
 ];
 
-/* ── PLAYBACK ── */
-window.playFromLibrary = function(idx) {
+/* ══════════════════════════════════════
+   SETTINGS & ACCENT COLOUR
+══════════════════════════════════════ */
+window.openSettings = function() {
+  // Mark active swatch based on current accent
+  const current = getComputedStyle(document.documentElement)
+    .getPropertyValue('--accent').trim();
+  document.querySelectorAll('.colour-swatch').forEach(s => {
+    s.classList.toggle('active', s.dataset.colour === current);
+  });
+  const picker = document.getElementById('custom-colour-picker');
+  if (picker) picker.value = current || '#1565c0';
+  // Sync card picker
+  var currentCard = getComputedStyle(document.documentElement).getPropertyValue('--card').trim();
+  document.querySelectorAll('#card-swatches .colour-swatch').forEach(s => {
+    s.classList.toggle('active', s.dataset.colour === currentCard);
+  });
+  const cardPicker = document.getElementById('custom-card-picker');
+  if (cardPicker) cardPicker.value = currentCard || '#1e1e1e';
+  // Sync bg picker
+  var currentBg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  document.querySelectorAll('#bg-swatches .colour-swatch').forEach(s => {
+    s.classList.toggle('active', s.dataset.colour === currentBg);
+  });
+  const bgPicker = document.getElementById('custom-bg-picker');
+  if (bgPicker) bgPicker.value = currentBg || '#121212';
+  var currentCard = getComputedStyle(document.documentElement).getPropertyValue('--card').trim();
+  document.querySelectorAll('#card-swatches .colour-swatch').forEach(s => s.classList.toggle('active', s.dataset.colour === currentCard));
+  const cp = document.getElementById('custom-card-picker'); if (cp) cp.value = currentCard || '#1e1e1e';
+  var currentBg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  document.querySelectorAll('#bg-swatches .colour-swatch').forEach(s => s.classList.toggle('active', s.dataset.colour === currentBg));
+  const bp = document.getElementById('custom-bg-picker'); if (bp) bp.value = currentBg || '#121212';
+  document.getElementById('settings-overlay').classList.add('open');
+};
+
+window.closeSettings = function() {
+  document.getElementById('settings-overlay').classList.remove('open');
+};
+
+window.setAccent = function(colour, swatchEl) {
+  document.documentElement.style.setProperty('--accent', colour);
+  localStorage.setItem('accentColour', colour);
+  // Update active swatch
+  document.querySelectorAll('.colour-swatch').forEach(s => s.classList.remove('active'));
+  if (swatchEl) swatchEl.classList.add('active');
+  // Sync picker
+  const picker = document.getElementById('custom-colour-picker');
+  if (picker) picker.value = colour;
+  // Re-apply tab button colours
+  const audioTab = document.getElementById('tab-audio');
+  if (audioTab && audioTab.style.background !== 'transparent') {
+    audioTab.style.background = colour;
+  }
+};
+
+window.setCard = function(colour, swatchEl) {
+  document.documentElement.style.setProperty('--card', colour);
+  localStorage.setItem('cardColour', colour);
+  document.querySelectorAll('#card-swatches .colour-swatch').forEach(s => s.classList.remove('active'));
+  if (swatchEl) swatchEl.classList.add('active');
+  const picker = document.getElementById('custom-card-picker');
+  if (picker) picker.value = colour;
+};
+
+window.setBg = function(colour, swatchEl) {
+  document.documentElement.style.setProperty('--bg', colour);
+  document.documentElement.style.setProperty('--bg-colour', colour);
+  document.body.style.background = colour;
+  localStorage.setItem('bgColour', colour);
+  document.querySelectorAll('#bg-swatches .colour-swatch').forEach(s => s.classList.remove('active'));
+  if (swatchEl) swatchEl.classList.add('active');
+  const picker = document.getElementById('custom-bg-picker');
+  if (picker) picker.value = colour;
+};
+
+// Apply saved colour on load
+(function() {
+  const saved = localStorage.getItem('accentColour');
+  if (saved) {
+    document.documentElement.style.setProperty('--accent', saved);
+  } else {
+    document.documentElement.style.setProperty('--accent', '#1565c0');
+    localStorage.setItem('accentColour', '#1565c0');
+  }
+  const savedCard = localStorage.getItem('cardColour');
+  if (savedCard) document.documentElement.style.setProperty('--card', savedCard);
+  const savedBg = localStorage.getItem('bgColour');
+  if (savedBg) {
+    document.documentElement.style.setProperty('--bg', savedBg);
+    document.documentElement.style.setProperty('--bg-colour', savedBg);
+    document.body.style.background = savedBg;
+  }
+})();
+
+window.setCard = function(colour, swatchEl) {
+  document.documentElement.style.setProperty('--card', colour);
+  localStorage.setItem('cardColour', colour);
+  document.querySelectorAll('#card-swatches .colour-swatch').forEach(s => s.classList.remove('active'));
+  if (swatchEl) swatchEl.classList.add('active');
+  const p = document.getElementById('custom-card-picker'); if (p) p.value = colour;
+};
+
+window.setBg = function(colour, swatchEl) {
+  document.documentElement.style.setProperty('--bg', colour);
+  document.body.style.background = colour;
+  localStorage.setItem('bgColour', colour);
+  document.querySelectorAll('#bg-swatches .colour-swatch').forEach(s => s.classList.remove('active'));
+  if (swatchEl) swatchEl.classList.add('active');
+  const p = document.getElementById('custom-bg-picker'); if (p) p.value = colour;
+};
+
+window.applyTheme = function(name) {
+  const themes = {
+    default:  { accent:'#1565c0', card:'#1e1e1e', bg:'#121212' },
+    ocean:    { accent:'#00b4d8', card:'#0a1628',  bg:'#03071e' },
+    forest:   { accent:'#52b788', card:'#1a2e1a',  bg:'#0a1a0a' },
+    sunset:   { accent:'#f4845f', card:'#2e1a0e',  bg:'#1a0800' },
+    midnight: { accent:'#7c4dff', card:'#1a1a2e',  bg:'#0a0a1a' },
+    rose:     { accent:'#e91e8c', card:'#2e1a24',  bg:'#1a0a10' },
+  };
+  const t = themes[name]; if (!t) return;
+  setAccent(t.accent, null);
+  setCard(t.card, null);
+  setBg(t.bg, null);
+  document.querySelectorAll('.colour-swatch').forEach(s => s.classList.remove('active'));
+};
+
+window.resetAllSettings = function() {
+  applyTheme('default');
+  localStorage.removeItem('accentColour');
+  localStorage.removeItem('cardColour');
+  localStorage.removeItem('bgColour');
+};
+
+// Close settings on backdrop click
+document.getElementById('settings-overlay').addEventListener('click', e => {
+  if (e.target.id === 'settings-overlay') closeSettings();
+});
+
+/* ── PLAYBACK — fixed to use track ID not index ── */
+window.playFromLibrary = function(idOrIdx, byId) {
+  let idx;
+  if (byId) {
+    idx = window.tracks.findIndex(t => t.id === idOrIdx);
+    if (idx === -1) return;
+  } else {
+    idx = idOrIdx;
+  }
   if (window._metaHeld) {
     const t = window.tracks[idx];
     if (t) toggleBatchCard(t.id);
@@ -376,7 +765,7 @@ window.playFromLibrary = function(idx) {
   highlightLibCard(idx);
 };
 
-function highlightLibCard(idx) {
+window.highlightLibCard = function highlightLibCard(idx) {
   document.querySelectorAll('.lib-card').forEach(c => c.classList.remove('now-playing'));
   const c = document.querySelector(`.lib-card[data-index="${idx}"]`);
   if (c) c.classList.add('now-playing');
@@ -388,9 +777,14 @@ setInterval(() => {
   if (idx >= 0) highlightLibCard(idx);
 }, 1500);
 
-/* ── QUEUE ── */
-window.libAddToQueue = function(idx, btn) {
-  const t = window.tracks[idx];
+/* ── QUEUE — fixed to use track ID not index ── */
+window.libAddToQueue = function(idOrIdx, btn, byId) {
+  let t;
+  if (byId) {
+    t = window.tracks.find(tr => tr.id === idOrIdx);
+  } else {
+    t = window.tracks[idOrIdx];
+  }
   if (!t) return;
   if (typeof window.queue !== 'undefined') {
     window.queue.push({...t});
@@ -398,7 +792,7 @@ window.libAddToQueue = function(idx, btn) {
   }
   const orig = btn.textContent;
   btn.textContent = 'Added';
-  btn.style.background = '#1a3d2b'; btn.style.color = '#1db954';
+  btn.style.background = '#1a2a3d'; btn.style.color = 'var(--accent)';
   setTimeout(() => { btn.textContent = orig; btn.style.background = ''; btn.style.color = ''; }, 1200);
 };
 
@@ -406,11 +800,10 @@ window.libAddToQueue = function(idx, btn) {
    TWO-STEP MODAL STATE
 ══════════════════════════════════════ */
 let atpStep        = 1;
-let atpSelTracks   = new Set();   // track IDs
-let atpSelPls      = new Set();   // playlist IDs
+let atpSelTracks   = new Set();
+let atpSelPls      = new Set();
 let atpFiltered    = window.tracks.slice();
 
-/* Open from a single "+ Playlist" button — pre-select that track */
 window.openAddModal = function(trackId, trackName) {
   atpSelTracks = new Set([trackId]);
   atpSelPls    = new Set();
@@ -420,41 +813,34 @@ window.openAddModal = function(trackId, trackName) {
   document.getElementById('atp-overlay').classList.add('open');
 };
 
-function atpClose() {
+window.atpClose = function atpClose() {
   document.getElementById('atp-overlay').classList.remove('open');
   atpSelTracks = new Set();
   atpSelPls    = new Set();
   atpStep = 1;
 }
 
-function atpNext() {
+window.atpNext = function atpNext() {
   if (atpStep === 1) {
     if (!atpSelTracks.size) return;
     atpStep = 2;
     _atpRender();
   } else {
-    // Step 2 confirm
     _atpConfirm();
   }
 }
 
-function atpBack() {
+window.atpBack = function atpBack() {
   atpStep = 1;
   _atpRender();
 }
 
 function _atpRender() {
-  /* Step tabs */
   document.getElementById('step-tab-1').className = 'atp-step' + (atpStep === 1 ? ' active' : ' done');
   document.getElementById('step-tab-2').className = 'atp-step' + (atpStep === 2 ? ' active' : '');
-
-  /* Panels */
   document.getElementById('atp-step-1').classList.toggle('active', atpStep === 1);
   document.getElementById('atp-step-2').classList.toggle('active', atpStep === 2);
-
-  /* Buttons */
   document.getElementById('atp-btn-back').style.display = atpStep === 2 ? 'inline-flex' : 'none';
-
   const nextBtn = document.getElementById('atp-btn-next');
   if (atpStep === 1) {
     nextBtn.textContent = 'Next →';
@@ -482,7 +868,6 @@ function _atpUpdateFooter() {
   }
 }
 
-/* ── Render track list ── */
 function _atpRenderTracks(list) {
   const el = document.getElementById('atp-track-list');
   if (!list.length) {
@@ -502,7 +887,7 @@ function _atpRenderTracks(list) {
     </div>`).join('');
 }
 
-function atpFilterTracks(q) {
+window.atpFilterTracks = function atpFilterTracks(q) {
   const lq = q.toLowerCase();
   atpFiltered = window.tracks.filter(t =>
     t.name.toLowerCase().includes(lq) || (t.artist || '').toLowerCase().includes(lq)
@@ -510,7 +895,7 @@ function atpFilterTracks(q) {
   _atpRenderTracks(atpFiltered);
 }
 
-function atpToggleTrack(id, el) {
+window.atpToggleTrack = function atpToggleTrack(id, el) {
   if (atpSelTracks.has(id)) {
     atpSelTracks.delete(id);
     el.classList.remove('sel');
@@ -524,7 +909,6 @@ function atpToggleTrack(id, el) {
   _atpUpdateFooter();
 }
 
-/* ── Render playlist list ── */
 function _atpRenderPlaylists() {
   const el = document.getElementById('atp-pl-list');
   if (!libPlaylists.length) {
@@ -543,7 +927,7 @@ function _atpRenderPlaylists() {
     </div>`).join('');
 }
 
-function atpTogglePl(id, el) {
+window.atpTogglePl = function atpTogglePl(id, el) {
   if (atpSelPls.has(id)) {
     atpSelPls.delete(id);
     el.classList.remove('sel');
@@ -557,11 +941,9 @@ function atpTogglePl(id, el) {
   _atpUpdateFooter();
 }
 
-/* ── Confirm: add all selected tracks to all selected playlists ── */
 async function _atpConfirm() {
   const btn = document.getElementById('atp-btn-next');
   btn.textContent = 'Adding…'; btn.disabled = true;
-
   const trackIds = [...atpSelTracks];
   const results  = await Promise.all([...atpSelPls].map(plId =>
     fetch(`/playlist/${plId}/add_bulk`, {
@@ -570,10 +952,8 @@ async function _atpConfirm() {
       body: JSON.stringify({ track_ids: trackIds })
     })
   ));
-
   const allOk = results.every(r => r.ok);
   atpClose();
-
   if (allOk) {
     trackIds.forEach(id => {
       const card = document.querySelector(`.lib-card[data-track-id="${id}"]`);
@@ -587,7 +967,6 @@ async function _atpConfirm() {
   }
 }
 
-/* Close on backdrop click */
 document.getElementById('atp-overlay').addEventListener('click', e => {
   if (e.target.id === 'atp-overlay') atpClose();
 });
@@ -634,7 +1013,7 @@ window.loadVideos = async function() {
         <p style="color:#aaa;margin:0 0 8px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${v.artist||'Unknown'}</p>
         <div style="display:flex;gap:5px;" onclick="event.stopPropagation()">
           <button onclick="vidAddToQueue(${i})" style="flex:1;padding:5px;background:#2a2a2a;color:#ccc;border:1px solid #444;border-radius:6px;cursor:pointer;font-size:11px;font-weight:600;">+ Queue</button>
-          <button onclick="openVidPlModal(${v.id})" style="flex:1;padding:5px;background:#1a3d2b;color:#1db954;border:1px solid #1db954;border-radius:6px;cursor:pointer;font-size:11px;font-weight:600;">+ Playlist</button>
+          <button onclick="openVidPlModal(${v.id})" style="flex:1;padding:5px;background:#1a2a3d;color:var(--accent);border:1px solid var(--accent);border-radius:6px;cursor:pointer;font-size:11px;font-weight:600;">+ Playlist</button>
         </div>
       </div>
     </div>`).join('');
@@ -647,7 +1026,7 @@ window.vidAddToQueue = function(i) {
   renderVidQueue();
 };
 
-function renderVidQueue() {
+window.renderVidQueue = function renderVidQueue() {
   const list = document.getElementById('vid-queue-list');
   const cnt  = document.getElementById('vid-q-count');
   if (cnt) cnt.textContent = window.vidQueue.length;
@@ -671,8 +1050,8 @@ window.vidPlayFromQueue = function(i) {
 };
 window.vidRemoveFromQueue = function(i) { window.vidQueue.splice(i,1); renderVidQueue(); };
 window.clearVidQueue = function() { window.vidQueue=[]; renderVidQueue(); };
-function openVidQueue()  { document.getElementById('vid-queue-panel').style.transform='translateX(0)'; renderVidQueue(); }
-function closeVidQueue() { document.getElementById('vid-queue-panel').style.transform='translateX(100%)'; }
+window.openVidQueue = function openVidQueue()  { document.getElementById('vid-queue-panel').style.transform='translateX(0)'; renderVidQueue(); }
+window.closeVidQueue = function closeVidQueue() { document.getElementById('vid-queue-panel').style.transform='translateX(100%)'; }
 
 window.openVideoModal = function(idx) {
   window._vidIdx = idx; const v = window._allVideos[idx]; if (!v) return;
@@ -696,7 +1075,7 @@ window.openVideoModal = function(idx) {
       <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
         <button onclick="vidMinimise()" style="padding:8px 16px;background:#2a2a2a;color:#ccc;border:1px solid #444;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;">Minimise</button>
         <button onclick="vidAddCurrentToQueue()" style="padding:8px 16px;background:#2a2a2a;color:#ccc;border:1px solid #444;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;">+ Queue</button>
-        <button onclick="openVidPlModal(window._allVideos[window._vidIdx]&&window._allVideos[window._vidIdx].id)" style="padding:8px 16px;background:#1a3d2b;color:var(--accent);border:1px solid var(--accent);border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;">+ Playlist</button>
+        <button onclick="openVidPlModal(window._allVideos[window._vidIdx]&&window._allVideos[window._vidIdx].id)" style="padding:8px 16px;background:#1a2a3d;color:var(--accent);border:1px solid var(--accent);border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;">+ Playlist</button>
       </div>`;
     modal.addEventListener('click', e => { if (e.target===modal) closeVideoModal(); });
     document.body.appendChild(modal);
@@ -708,7 +1087,7 @@ window.openVideoModal = function(idx) {
   _setVidTrack(idx); modal.style.display='flex';
 };
 
-function _setVidTrack(idx) {
+window._setVidTrack = function _setVidTrack(idx) {
   window._vidIdx=idx; const v=window._allVideos[idx]; if(!v) return;
   const vid=document.getElementById('modal-video-el'); if(vid){vid.src=v.file;vid.load();vid.play().catch(()=>{});}
   const t=document.getElementById('modal-video-title'); if(t) t.textContent=v.name;
@@ -735,7 +1114,7 @@ window.vidAddCurrentToQueue=function(){
 window.vidMinimise=function(){
   const modal=document.getElementById('video-modal-overlay');
   const mainV=document.getElementById('modal-video-el');
-  const mini=document.getElementById('vid-mini');
+  const mini=document.getElementById('vid-mini-player');
   const miniV=document.getElementById('vid-mini-el');
   if(!mainV||!mini||!miniV) return;
   const src=mainV.src,time=mainV.currentTime; mainV.pause();
@@ -749,7 +1128,7 @@ window.vidMinimise=function(){
 window.vidRestoreFromMini=function(){
   const modal=document.getElementById('video-modal-overlay');
   const mainV=document.getElementById('modal-video-el');
-  const mini=document.getElementById('vid-mini');
+  const mini=document.getElementById('vid-mini-player');
   const miniV=document.getElementById('vid-mini-el');
   if(!mainV||!mini||!miniV) return;
   const src=miniV.src,time=miniV.currentTime; miniV.pause();
@@ -759,7 +1138,7 @@ window.vidRestoreFromMini=function(){
 
 window.closeVidMini=function(){
   const miniV=document.getElementById('vid-mini-el'); if(miniV){miniV.pause();miniV.src='';}
-  const mini=document.getElementById('vid-mini'); if(mini) mini.style.display='none';
+  const mini=document.getElementById('vid-mini-player'); if(mini) mini.style.display='none';
 };
 
 window.openVidPlModal=function(trackId){
@@ -786,7 +1165,7 @@ window.openVidPlModal=function(trackId){
 
 window.vidAddToPlaylist=async function(trackId,plId,el){
   const res=await fetch('/video/playlist/'+plId+'/add_bulk',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({track_ids:[trackId]})});
-  if(res.ok){el.style.background='#1a3d2b';el.style.borderColor='var(--accent)';const c=el.querySelector('.vpc');if(c)c.style.display='inline';}
+  if(res.ok){el.style.background='#1a2a3d';el.style.borderColor='var(--accent)';const c=el.querySelector('.vpc');if(c)c.style.display='inline';}
 };
 
 document.addEventListener('keydown',e=>{
@@ -796,4 +1175,50 @@ document.addEventListener('keydown',e=>{
   if(e.key==='ArrowLeft')  vidNavPrev();
   if(e.key==='Escape')     closeVideoModal();
 });
+
+window.libDownloadTrack = function(fileUrl, thumbUrl, trackId, trackIdx, trackName, trackArtist, btn) {
+  var wrap = document.getElementById('lib-preload-wrap-' + trackId);
+  var bar  = document.getElementById('lib-preload-bar-'  + trackId);
+  if (!wrap || !bar) return;
+  if (!navigator.serviceWorker || !navigator.serviceWorker.controller) {
+    btn.textContent = 'SW not ready';
+    setTimeout(function(){ btn.textContent = 'Download'; }, 2000);
+    return;
+  }
+  btn.classList.add('loading');
+  btn.textContent = 'Starting...';
+  wrap.style.display = 'block';
+  bar.style.width = '0%';
+  var onMsg = function(e) {
+    var d = e.data;
+    if (!d || String(d.trackId) !== String(trackId)) return;
+    if (d.type === 'DOWNLOAD_PROGRESS') {
+      var pct = d.total ? Math.round((d.received / d.total) * 100) : 0;
+      bar.style.width = pct + '%';
+      btn.textContent = pct + '%';
+    }
+    if (d.type === 'DOWNLOAD_COMPLETE') {
+      navigator.serviceWorker.removeEventListener('message', onMsg);
+      btn.textContent = 'Saved offline';
+      btn.classList.remove('loading');
+      btn.classList.add('ready');
+      bar.style.width = '100%';
+    }
+    if (d.type === 'DOWNLOAD_ERROR') {
+      navigator.serviceWorker.removeEventListener('message', onMsg);
+      btn.textContent = 'Failed - retry';
+      btn.classList.remove('loading');
+      wrap.style.display = 'none';
+      setTimeout(function(){ btn.textContent = 'Download'; }, 2500);
+    }
+  };
+  navigator.serviceWorker.addEventListener('message', onMsg);
+  navigator.serviceWorker.controller.postMessage({
+    type: 'DOWNLOAD_TRACK',
+    trackId: String(trackId),
+    audioUrl: fileUrl,
+    thumbUrl: thumbUrl
+  });
+};
+
 </script>
