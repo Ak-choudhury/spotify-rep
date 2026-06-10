@@ -22,6 +22,7 @@ class User(UserMixin, db.Model):
     reset_token           = db.Column(db.String(100), unique=True, nullable=True)
     reset_token_expiry    = db.Column(db.DateTime, nullable=True)
     last_seen             = db.Column(db.DateTime, nullable=True)
+    is_admin              = db.Column(db.Boolean, default=False, nullable=False)
 
     # ── helpers ──────────────────────────────────────────────
     def generate_confirm_token(self):

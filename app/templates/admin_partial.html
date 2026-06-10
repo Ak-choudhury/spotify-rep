@@ -1,0 +1,407 @@
+<div class="admin-pg">
+  <div class="lib-hd">
+    <h1 class="lib-title">Admin Panel</h1>
+  </div>
+
+  <!-- tabs -->
+  <div class="adm-tabs">
+    <button class="adm-tab active" id="tab-bulk" onclick="admSwitchTab('bulk')">Bulk Rename Artists</button>
+    <button class="adm-tab" id="tab-tracks" onclick="admSwitchTab('tracks')">Edit All Tracks</button>
+  </div>
+
+  <!-- ── BULK RENAME ─────────────────────────────────────────────── -->
+  <div id="adm-bulk" class="adm-pane">
+    <p class="adm-hint">
+      Select a source artist (YouTube channel name), type the real artist name, hit Rename.
+      All tracks from that channel will be updated at once.
+    </p>
+
+    <div class="adm-rename-wrap">
+      <div class="adm-rename-row">
+        <div style="flex:1">
+          <div class="adm-lbl">Current artist / channel name</div>
+          <div class="adm-artist-select-wrap">
+            <input type="text" class="inp adm-inp" id="old-artist-inp"
+                   placeholder="Search or select…" oninput="filterArtistList(this.value)">
+            <div id="artist-select-list" class="adm-artist-list"></div>
+          </div>
+        </div>
+        <div class="adm-arrow">→</div>
+        <div style="flex:1">
+          <div class="adm-lbl">Real artist name</div>
+          <input type="text" class="inp adm-inp" id="new-artist-inp" placeholder="e.g. Sheikh Al-Minshawi">
+        </div>
+      </div>
+      <div class="adm-selected-info" id="adm-selected-info" style="display:none">
+        Renaming <strong id="adm-sel-artist"></strong>
+        (<span id="adm-sel-count"></span> tracks)
+      </div>
+      <div class="adm-btn-row">
+        <button class="btn btn-p" onclick="doBulkRename()">Rename All Matching Tracks</button>
+        <button class="btn btn-g" onclick="clearBulkForm()">Clear</button>
+      </div>
+      <div id="adm-rename-result" class="adm-result" style="display:none"></div>
+    </div>
+
+    <div class="adm-lbl" style="margin-top:24px;margin-bottom:10px">All artists (click to pre-fill)</div>
+    <div id="adm-full-artist-list" class="adm-full-list"></div>
+  </div>
+
+  <!-- ── TRACK EDITOR ────────────────────────────────────────────── -->
+  <div id="adm-tracks" class="adm-pane" style="display:none">
+    <div class="adm-track-toolbar">
+      <input type="text" class="inp adm-inp" id="track-search" placeholder="Search tracks…" oninput="filterTrackTable(this.value)">
+      <span class="adm-hint" id="adm-track-count"></span>
+    </div>
+    <div class="adm-table-wrap">
+      <table class="adm-table" id="adm-track-table">
+        <thead>
+          <tr>
+            <th style="width:40%">Track Name</th>
+            <th style="width:35%">Artist</th>
+            <th style="width:80px">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="adm-track-body">
+          <tr><td colspan="3" style="color:var(--muted);padding:16px">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<style>
+.admin-pg { }
+
+.adm-tabs {
+  display: flex; gap: 6px; margin-bottom: 20px;
+  border-bottom: 1px solid var(--border); padding-bottom: 0;
+}
+.adm-tab {
+  background: none; border: none; color: var(--muted);
+  padding: 8px 16px; font-size: 13.5px; font-weight: 600; cursor: pointer;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+  transition: color var(--trans), border-color var(--trans);
+}
+.adm-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.adm-tab:hover { color: var(--text); }
+
+.adm-pane { }
+.adm-hint { font-size: 12.5px; color: var(--muted); margin-bottom: 18px; line-height: 1.5; }
+
+.adm-inp { margin-bottom: 0 !important; }
+
+.adm-rename-wrap {
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 20px;
+  margin-bottom: 28px;
+}
+.adm-rename-row {
+  display: flex; align-items: flex-start; gap: 16px; margin-bottom: 14px;
+}
+.adm-arrow { font-size: 24px; color: var(--muted); padding-top: 28px; flex-shrink: 0; }
+.adm-lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin-bottom: 6px; }
+.adm-btn-row { display: flex; gap: 8px; margin-top: 10px; }
+.adm-result { margin-top: 10px; font-size: 13.5px; font-weight: 500; padding: 8px 12px; border-radius: var(--radius); }
+.adm-result.ok  { color: var(--success); background: rgba(76,175,125,.12); }
+.adm-result.err { color: var(--danger);  background: rgba(224,82,82,.12); }
+
+/* Artist select dropdown */
+.adm-artist-select-wrap { position: relative; }
+.adm-artist-list {
+  position: absolute; top: 100%; left: 0; right: 0; z-index: 200;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); max-height: 200px; overflow-y: auto;
+  display: none; margin-top: 2px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.6);
+}
+.adm-artist-list.open { display: block; }
+.adm-artist-opt {
+  padding: 8px 12px; cursor: pointer; font-size: 13px;
+  display: flex; align-items: center; justify-content: space-between;
+  transition: background var(--trans);
+}
+.adm-artist-opt:hover { background: var(--surface2); }
+.adm-artist-opt span.cnt { font-size: 11px; color: var(--muted); }
+
+.adm-selected-info {
+  font-size: 13px; color: var(--muted); margin-bottom: 4px;
+  padding: 6px 0;
+}
+
+/* Full artist list */
+.adm-full-list {
+  display: flex; flex-wrap: wrap; gap: 8px; max-height: 300px; overflow-y: auto;
+}
+.adm-artist-chip {
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 99px; padding: 5px 12px; font-size: 12px;
+  cursor: pointer; transition: border-color var(--trans), color var(--trans);
+  white-space: nowrap;
+}
+.adm-artist-chip:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Track table */
+.adm-track-toolbar {
+  display: flex; align-items: center; gap: 14px; margin-bottom: 14px;
+}
+.adm-track-toolbar .adm-hint { margin: 0; }
+.adm-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  max-height: calc(100vh - 300px); overflow-y: auto;
+}
+.adm-table {
+  width: 100%; border-collapse: collapse;
+  font-size: 13px;
+}
+.adm-table th {
+  background: var(--surface2); padding: 10px 12px; text-align: left;
+  font-size: 11px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .7px; color: var(--muted);
+  position: sticky; top: 0; z-index: 1;
+}
+.adm-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.adm-table tr:last-child td { border-bottom: none; }
+.adm-table tr:hover td { background: var(--surface2); }
+
+.adm-editable {
+  width: 100%; background: transparent; border: none; color: var(--text);
+  font-size: 13px; font-family: inherit; padding: 2px 4px; border-radius: 4px;
+  transition: background var(--trans), border var(--trans);
+}
+.adm-editable:hover { background: var(--surface3); }
+.adm-editable:focus { outline: none; background: var(--surface3); border: 1px solid var(--accent); }
+
+.adm-save-btn {
+  background: none; border: 1px solid var(--border); color: var(--muted);
+  border-radius: 6px; padding: 3px 10px; font-size: 11.5px; font-weight: 600;
+  cursor: pointer; transition: border-color var(--trans), color var(--trans);
+  white-space: nowrap;
+}
+.adm-save-btn:hover { border-color: var(--accent); color: var(--accent); }
+.adm-save-btn.saved { border-color: var(--success); color: var(--success); pointer-events: none; }
+
+@media (max-width: 700px) {
+  .adm-rename-row { flex-direction: column; }
+  .adm-arrow { transform: rotate(90deg); padding-top: 0; }
+}
+</style>
+
+<script>
+/* Admin panel — SPA-safe, window.* scope */
+
+var _admAllTracks  = [];
+var _admAllArtists = [];
+var _admSelArtist  = null;
+
+/* ── Tab switch ─────────────────────────────────────────────── */
+window.admSwitchTab = function(tab) {
+  document.getElementById('adm-bulk').style.display   = tab === 'bulk'   ? '' : 'none';
+  document.getElementById('adm-tracks').style.display = tab === 'tracks' ? '' : 'none';
+  document.getElementById('tab-bulk').classList.toggle('active',   tab === 'bulk');
+  document.getElementById('tab-tracks').classList.toggle('active', tab === 'tracks');
+  if (tab === 'tracks' && !_admAllTracks.length) loadAdmTracks();
+};
+
+/* ── Load artists ───────────────────────────────────────────── */
+function loadAdmArtists() {
+  fetch('/api/admin/artists')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      _admAllArtists = data;
+      renderFullArtistList(data);
+    })
+    .catch(function() {});
+}
+
+function renderFullArtistList(artists) {
+  var el = document.getElementById('adm-full-artist-list');
+  if (!el) return;
+  el.innerHTML = '';
+  artists.forEach(function(a) {
+    var chip = document.createElement('div');
+    chip.className = 'adm-artist-chip';
+    chip.textContent = a.artist + ' (' + a.count + ')';
+    chip.addEventListener('click', function() { selectAdmArtist(a); });
+    el.appendChild(chip);
+  });
+}
+
+/* ── Artist dropdown ────────────────────────────────────────── */
+window.filterArtistList = function(val) {
+  var list = document.getElementById('artist-select-list');
+  if (!list) return;
+  var v = val.trim().toLowerCase();
+  var filtered = v
+    ? _admAllArtists.filter(function(a) { return a.artist.toLowerCase().includes(v); })
+    : _admAllArtists;
+  list.innerHTML = '';
+  filtered.slice(0, 30).forEach(function(a) {
+    var div = document.createElement('div');
+    div.className = 'adm-artist-opt';
+    div.innerHTML = '<span>' + esc(a.artist) + '</span><span class="cnt">' + a.count + '</span>';
+    div.addEventListener('click', function() {
+      selectAdmArtist(a);
+      list.classList.remove('open');
+    });
+    list.appendChild(div);
+  });
+  list.classList.toggle('open', filtered.length > 0 && v.length > 0);
+};
+
+function selectAdmArtist(a) {
+  _admSelArtist = a;
+  var inp = document.getElementById('old-artist-inp');
+  if (inp) inp.value = a.artist;
+  var info = document.getElementById('adm-selected-info');
+  if (info) {
+    info.style.display = '';
+    document.getElementById('adm-sel-artist').textContent = a.artist;
+    document.getElementById('adm-sel-count').textContent  = a.count;
+  }
+  document.getElementById('artist-select-list').classList.remove('open');
+  var newInp = document.getElementById('new-artist-inp');
+  if (newInp) { newInp.focus(); newInp.select(); }
+}
+
+/* Close dropdown on outside click */
+document.addEventListener('click', function(e) {
+  if (!e.target.closest('.adm-artist-select-wrap')) {
+    var list = document.getElementById('artist-select-list');
+    if (list) list.classList.remove('open');
+  }
+});
+
+/* ── Bulk rename ────────────────────────────────────────────── */
+window.doBulkRename = function() {
+  var oldVal = (document.getElementById('old-artist-inp').value || '').trim();
+  var newVal = (document.getElementById('new-artist-inp').value || '').trim();
+  var res    = document.getElementById('adm-rename-result');
+  if (!oldVal || !newVal) {
+    res.textContent = 'Both fields required.';
+    res.className   = 'adm-result err';
+    res.style.display = '';
+    return;
+  }
+  if (oldVal === newVal) {
+    res.textContent = 'Old and new names are the same.';
+    res.className   = 'adm-result err';
+    res.style.display = '';
+    return;
+  }
+  fetch('/api/admin/bulk-rename', {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body:    JSON.stringify({ old_artist: oldVal, new_artist: newVal })
+  })
+  .then(function(r) { return r.json(); })
+  .then(function(data) {
+    if (data.error) throw new Error(data.error);
+    res.textContent = '✓ Renamed ' + data.updated + ' tracks from "' + oldVal + '" → "' + newVal + '"';
+    res.className   = 'adm-result ok';
+    res.style.display = '';
+    clearBulkForm();
+    loadAdmArtists(); /* refresh artist list */
+  })
+  .catch(function(e) {
+    res.textContent = 'Error: ' + e.message;
+    res.className   = 'adm-result err';
+    res.style.display = '';
+  });
+};
+
+window.clearBulkForm = function() {
+  _admSelArtist = null;
+  var oi = document.getElementById('old-artist-inp'); if (oi) oi.value = '';
+  var ni = document.getElementById('new-artist-inp'); if (ni) ni.value = '';
+  var info = document.getElementById('adm-selected-info'); if (info) info.style.display = 'none';
+};
+
+/* ── Track table ────────────────────────────────────────────── */
+window.loadAdmTracks = function() {
+  fetch('/api/admin/tracks')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      _admAllTracks = data;
+      renderTrackTable(data);
+      var cnt = document.getElementById('adm-track-count');
+      if (cnt) cnt.textContent = data.length + ' tracks';
+    })
+    .catch(function() {
+      document.getElementById('adm-track-body').innerHTML =
+        '<tr><td colspan="3" style="color:var(--danger);padding:16px">Failed to load tracks.</td></tr>';
+    });
+};
+
+window.filterTrackTable = function(val) {
+  var v = val.trim().toLowerCase();
+  var filtered = v
+    ? _admAllTracks.filter(function(t) {
+        return t.name.toLowerCase().includes(v) || t.artist.toLowerCase().includes(v);
+      })
+    : _admAllTracks;
+  renderTrackTable(filtered);
+  var cnt = document.getElementById('adm-track-count');
+  if (cnt) cnt.textContent = filtered.length + ' tracks' + (v ? ' (filtered)' : '');
+};
+
+function renderTrackTable(tracks) {
+  var tbody = document.getElementById('adm-track-body');
+  if (!tbody) return;
+  if (!tracks.length) {
+    tbody.innerHTML = '<tr><td colspan="3" style="color:var(--muted);padding:16px">No tracks found.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = '';
+  tracks.forEach(function(t) {
+    var tr = document.createElement('tr');
+    tr.dataset.id = t.id;
+    tr.innerHTML =
+      '<td><input class="adm-editable" data-field="name" value="' + esc(t.name) + '" data-orig="' + esc(t.name) + '"></td>' +
+      '<td><input class="adm-editable adm-artist-field" data-field="artist" value="' + esc(t.artist) + '" data-orig="' + esc(t.artist) + '"></td>' +
+      '<td><button class="adm-save-btn" onclick="saveTrackRow(this)">Save</button></td>';
+    tbody.appendChild(tr);
+  });
+}
+
+window.saveTrackRow = function(btn) {
+  var tr     = btn.closest('tr');
+  var id     = tr.dataset.id;
+  var nameInp   = tr.querySelector('[data-field="name"]');
+  var artistInp = tr.querySelector('[data-field="artist"]');
+  var name   = nameInp   ? nameInp.value.trim()   : null;
+  var artist = artistInp ? artistInp.value.trim()  : null;
+
+  var saves = [];
+  if (name   !== null && name   !== nameInp.dataset.orig)
+    saves.push(fetch('/api/admin/track/' + id + '/name',   { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name:   name})}));
+  if (artist !== null && artist !== artistInp.dataset.orig)
+    saves.push(fetch('/api/admin/track/' + id + '/artist', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({artist: artist})}));
+
+  if (!saves.length) {
+    btn.textContent = 'No change';
+    setTimeout(function() { btn.textContent = 'Save'; }, 1500);
+    return;
+  }
+
+  Promise.all(saves)
+    .then(function() {
+      btn.className = 'adm-save-btn saved';
+      btn.textContent = 'Saved ✓';
+      if (nameInp)   nameInp.dataset.orig   = name;
+      if (artistInp) artistInp.dataset.orig = artist;
+      /* Update local cache */
+      var cached = _admAllTracks.find(function(t) { return String(t.id) === String(id); });
+      if (cached) { if (name) cached.name = name; if (artist) cached.artist = artist; }
+      setTimeout(function() {
+        btn.className = 'adm-save-btn';
+        btn.textContent = 'Save';
+      }, 2000);
+    })
+    .catch(function() { showToast('Save failed', 'err'); });
+};
+
+/* ── Boot ───────────────────────────────────────────────────── */
+loadAdmArtists();
+</script>

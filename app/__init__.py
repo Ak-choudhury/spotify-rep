@@ -11,6 +11,7 @@ from app.routes import (
 from app.routes.offline_routes import offline_bp
 from app.routes.video_routes import video_bp
 from app.routes.stats_routes import stats_bp
+from app.routes.admin_routes import admin_bp
 from apscheduler.schedulers.background import BackgroundScheduler
 import atexit
 
@@ -36,6 +37,7 @@ def create_app() -> Flask:
     app.register_blueprint(offline_bp)
     app.register_blueprint(video_bp)
     app.register_blueprint(stats_bp)
+    app.register_blueprint(admin_bp)
 
     # ── Context processor: inject playlists into every template ──
     @app.context_processor

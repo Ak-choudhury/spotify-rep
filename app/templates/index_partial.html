@@ -427,16 +427,25 @@ window._buildStatCard = function(t) {
   return div;
 };
 
-window._renderStatsSection = function(containerId, title, emoji, tracks) {
-  if (!tracks || !tracks.length) return;
+window._renderStatsSection = function(containerId, title, emoji, tracks, emptyMsg) {
+  var container = document.getElementById(containerId);
+  if (!container) return;
   var sec = document.createElement('div');
   sec.className = 'stats-section';
-  sec.innerHTML = '<div class="stats-hd"><h2>' + emoji + ' ' + title + '</h2></div>';
-  var row = document.createElement('div');
-  row.className = 'stats-row';
-  tracks.forEach(function(t) { row.appendChild(window._buildStatCard(t)); });
-  sec.appendChild(row);
-  document.getElementById(containerId).appendChild(sec);
+  if (!tracks || !tracks.length) {
+    if (emptyMsg) {
+      sec.innerHTML = '<div class="stats-hd"><h2>' + emoji + ' ' + title + '</h2><span>' + emptyMsg + '</span></div>';
+    } else {
+      return; /* no data, no placeholder — skip */
+    }
+  } else {
+    sec.innerHTML = '<div class="stats-hd"><h2>' + emoji + ' ' + title + '</h2></div>';
+    var row = document.createElement('div');
+    row.className = 'stats-row';
+    tracks.forEach(function(t) { row.appendChild(window._buildStatCard(t)); });
+    sec.appendChild(row);
+  }
+  container.appendChild(sec);
 };
 
 (function loadStats() {
@@ -446,17 +455,23 @@ window._renderStatsSection = function(containerId, title, emoji, tracks) {
   /* recent */
   fetch('/api/stats/recent')
     .then(function(r) { return r.json(); })
-    .then(function(data) { window._renderStatsSection('stats-sections', 'Jump Back In', '🕐', data); })
+    .then(function(data) {
+      window._renderStatsSection('stats-sections', 'Jump Back In', '🕐', data, 'Play some tracks — your history will appear here');
+    })
     .catch(function(){});
   /* top */
   fetch('/api/stats/top')
     .then(function(r) { return r.json(); })
-    .then(function(data) { window._renderStatsSection('stats-sections', 'Your Top Tracks', '⭐', data); })
+    .then(function(data) {
+      window._renderStatsSection('stats-sections', 'Your Top Tracks', '⭐', data, null);
+    })
     .catch(function(){});
   /* popular */
   fetch('/api/stats/popular')
     .then(function(r) { return r.json(); })
-    .then(function(data) { window._renderStatsSection('stats-sections', 'Popular with Everyone', '🔥', data); })
+    .then(function(data) {
+      window._renderStatsSection('stats-sections', 'Popular with Everyone', '🔥', data, null);
+    })
     .catch(function(){});
 })();
 

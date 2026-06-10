@@ -812,6 +812,16 @@
       {% endfor %}
       {% endif %}
 
+      {% if current_user and current_user.is_authenticated and current_user.is_admin %}
+      <div class="sidebar-section" style="margin-top:6px">Admin</div>
+      <button class="sidebar-link" data-url="/admin" onclick="loadPage('/admin')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        </svg>
+        Admin Panel
+      </button>
+      {% endif %}
+
       {% if video_playlists is defined and video_playlists %}
       <div class="sidebar-section" style="margin-top:6px">Video</div>
       {% for vpl in video_playlists %}
