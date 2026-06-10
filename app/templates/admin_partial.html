@@ -5,36 +5,51 @@
 
   <!-- tabs -->
   <div class="adm-tabs">
-    <button class="adm-tab active" id="tab-bulk" onclick="admSwitchTab('bulk')">Bulk Rename Artists</button>
-    <button class="adm-tab" id="tab-tracks" onclick="admSwitchTab('tracks')">Edit All Tracks</button>
+    <button class="adm-tab active" id="tab-bulk"   onclick="admSwitchTab('bulk')">Bulk Rename Artists</button>
+    <button class="adm-tab"        id="tab-tracks" onclick="admSwitchTab('tracks')">Edit All Tracks</button>
   </div>
 
-  <!-- ── BULK RENAME ─────────────────────────────────────────────── -->
+  <!-- ══════════════════════════════════════════════════════
+       BULK RENAME TAB
+  ══════════════════════════════════════════════════════════ -->
   <div id="adm-bulk" class="adm-pane">
     <p class="adm-hint">
-      Select a source artist (YouTube channel name), type the real artist name, hit Rename.
-      All tracks from that channel will be updated at once.
+      Pick an artist (channel name) below, review the tracks that belong to it, then type the real artist name and hit <strong>Rename</strong>.
     </p>
 
-    <div class="adm-rename-wrap">
+    <!-- Step 1: pick source artist -->
+    <div class="adm-step-hd">
+      <span class="adm-step-num">1</span> Select a source artist / channel
+    </div>
+    <div class="adm-full-list" id="adm-full-artist-list">
+      <p style="color:var(--muted);font-size:13px">Loading…</p>
+    </div>
+
+    <!-- Step 2: track preview (hidden until artist picked) -->
+    <div id="adm-preview-wrap" style="display:none">
+      <div class="adm-step-hd" style="margin-top:24px">
+        <span class="adm-step-num">2</span>
+        Tracks for "<span id="adm-preview-artist"></span>"
+        <span id="adm-preview-count" class="adm-step-sub"></span>
+      </div>
+      <div class="adm-preview-grid" id="adm-preview-grid"></div>
+    </div>
+
+    <!-- Step 3: rename form (hidden until artist picked) -->
+    <div id="adm-rename-form" style="display:none">
+      <div class="adm-step-hd" style="margin-top:24px">
+        <span class="adm-step-num">3</span> Enter the real artist name
+      </div>
       <div class="adm-rename-row">
-        <div style="flex:1">
-          <div class="adm-lbl">Current artist / channel name</div>
-          <div class="adm-artist-select-wrap">
-            <input type="text" class="inp adm-inp" id="old-artist-inp"
-                   placeholder="Search or select…" oninput="filterArtistList(this.value)">
-            <div id="artist-select-list" class="adm-artist-list"></div>
-          </div>
+        <div class="adm-rename-from">
+          <div class="adm-lbl">Rename from</div>
+          <div class="adm-rename-chip" id="adm-from-chip">—</div>
         </div>
         <div class="adm-arrow">→</div>
-        <div style="flex:1">
-          <div class="adm-lbl">Real artist name</div>
+        <div class="adm-rename-to">
+          <div class="adm-lbl">New artist name</div>
           <input type="text" class="inp adm-inp" id="new-artist-inp" placeholder="e.g. Sheikh Al-Minshawi">
         </div>
-      </div>
-      <div class="adm-selected-info" id="adm-selected-info" style="display:none">
-        Renaming <strong id="adm-sel-artist"></strong>
-        (<span id="adm-sel-count"></span> tracks)
       </div>
       <div class="adm-btn-row">
         <button class="btn btn-p" onclick="doBulkRename()">Rename All Matching Tracks</button>
@@ -42,252 +57,338 @@
       </div>
       <div id="adm-rename-result" class="adm-result" style="display:none"></div>
     </div>
-
-    <div class="adm-lbl" style="margin-top:24px;margin-bottom:10px">All artists (click to pre-fill)</div>
-    <div id="adm-full-artist-list" class="adm-full-list"></div>
   </div>
 
-  <!-- ── TRACK EDITOR ────────────────────────────────────────────── -->
+  <!-- ══════════════════════════════════════════════════════
+       EDIT ALL TRACKS TAB
+  ══════════════════════════════════════════════════════════ -->
   <div id="adm-tracks" class="adm-pane" style="display:none">
     <div class="adm-track-toolbar">
-      <input type="text" class="inp adm-inp" id="track-search" placeholder="Search tracks…" oninput="filterTrackTable(this.value)">
-      <span class="adm-hint" id="adm-track-count"></span>
+      <input type="text" class="inp adm-inp" id="track-search"
+             placeholder="Search by name or artist…" oninput="filterTrackTable(this.value)">
+      <span class="adm-hint" id="adm-track-count" style="white-space:nowrap"></span>
     </div>
     <div class="adm-table-wrap">
       <table class="adm-table" id="adm-track-table">
         <thead>
           <tr>
-            <th style="width:40%">Track Name</th>
-            <th style="width:35%">Artist</th>
-            <th style="width:80px">Actions</th>
+            <th style="width:52px">Thumb</th>
+            <th>Track Name</th>
+            <th style="width:32%">Artist</th>
+            <th style="width:72px">Save</th>
           </tr>
         </thead>
         <tbody id="adm-track-body">
-          <tr><td colspan="3" style="color:var(--muted);padding:16px">Loading…</td></tr>
+          <tr><td colspan="4" style="color:var(--muted);padding:16px">Loading…</td></tr>
         </tbody>
       </table>
     </div>
   </div>
 </div>
 
+<!-- Thumbnail lightbox -->
+<div id="adm-lightbox" onclick="closeLightbox()" style="
+  display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);
+  z-index:9000;align-items:center;justify-content:center;cursor:zoom-out">
+  <img id="adm-lb-img" src="" alt="" style="max-width:90vw;max-height:80vh;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.8)">
+</div>
+
 <style>
 .admin-pg { }
 
+/* tabs */
 .adm-tabs {
-  display: flex; gap: 6px; margin-bottom: 20px;
-  border-bottom: 1px solid var(--border); padding-bottom: 0;
+  display:flex; gap:6px; margin-bottom:22px;
+  border-bottom:1px solid var(--border);
 }
 .adm-tab {
-  background: none; border: none; color: var(--muted);
-  padding: 8px 16px; font-size: 13.5px; font-weight: 600; cursor: pointer;
-  border-bottom: 2px solid transparent; margin-bottom: -1px;
-  transition: color var(--trans), border-color var(--trans);
+  background:none; border:none; color:var(--muted);
+  padding:8px 18px; font-size:13.5px; font-weight:600; cursor:pointer;
+  border-bottom:2px solid transparent; margin-bottom:-1px;
+  transition:color var(--trans),border-color var(--trans);
 }
-.adm-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
-.adm-tab:hover { color: var(--text); }
+.adm-tab.active { color:var(--accent); border-bottom-color:var(--accent); }
+.adm-tab:hover  { color:var(--text); }
 
 .adm-pane { }
-.adm-hint { font-size: 12.5px; color: var(--muted); margin-bottom: 18px; line-height: 1.5; }
+.adm-hint { font-size:12.5px; color:var(--muted); margin-bottom:18px; line-height:1.55; }
 
-.adm-inp { margin-bottom: 0 !important; }
+/* step headers */
+.adm-step-hd {
+  display:flex; align-items:center; gap:10px;
+  font-size:14px; font-weight:600; margin-bottom:12px;
+}
+.adm-step-num {
+  width:24px; height:24px; border-radius:50%;
+  background:var(--accent); color:#fff;
+  display:flex; align-items:center; justify-content:center;
+  font-size:12px; font-weight:700; flex-shrink:0;
+}
+.adm-step-sub { font-size:12px; color:var(--muted); font-weight:400; }
 
-.adm-rename-wrap {
-  background: var(--surface2); border: 1px solid var(--border);
-  border-radius: var(--radius-lg); padding: 20px;
-  margin-bottom: 28px;
-}
-.adm-rename-row {
-  display: flex; align-items: flex-start; gap: 16px; margin-bottom: 14px;
-}
-.adm-arrow { font-size: 24px; color: var(--muted); padding-top: 28px; flex-shrink: 0; }
-.adm-lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin-bottom: 6px; }
-.adm-btn-row { display: flex; gap: 8px; margin-top: 10px; }
-.adm-result { margin-top: 10px; font-size: 13.5px; font-weight: 500; padding: 8px 12px; border-radius: var(--radius); }
-.adm-result.ok  { color: var(--success); background: rgba(76,175,125,.12); }
-.adm-result.err { color: var(--danger);  background: rgba(224,82,82,.12); }
-
-/* Artist select dropdown */
-.adm-artist-select-wrap { position: relative; }
-.adm-artist-list {
-  position: absolute; top: 100%; left: 0; right: 0; z-index: 200;
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); max-height: 200px; overflow-y: auto;
-  display: none; margin-top: 2px;
-  box-shadow: 0 8px 24px rgba(0,0,0,.6);
-}
-.adm-artist-list.open { display: block; }
-.adm-artist-opt {
-  padding: 8px 12px; cursor: pointer; font-size: 13px;
-  display: flex; align-items: center; justify-content: space-between;
-  transition: background var(--trans);
-}
-.adm-artist-opt:hover { background: var(--surface2); }
-.adm-artist-opt span.cnt { font-size: 11px; color: var(--muted); }
-
-.adm-selected-info {
-  font-size: 13px; color: var(--muted); margin-bottom: 4px;
-  padding: 6px 0;
-}
-
-/* Full artist list */
+/* artist chip list */
 .adm-full-list {
-  display: flex; flex-wrap: wrap; gap: 8px; max-height: 300px; overflow-y: auto;
+  display:flex; flex-wrap:wrap; gap:8px;
+  max-height:260px; overflow-y:auto;
+  padding:4px 0;
 }
 .adm-artist-chip {
-  background: var(--surface2); border: 1px solid var(--border);
-  border-radius: 99px; padding: 5px 12px; font-size: 12px;
-  cursor: pointer; transition: border-color var(--trans), color var(--trans);
-  white-space: nowrap;
+  background:var(--surface2); border:2px solid var(--border);
+  border-radius:99px; padding:5px 14px; font-size:12.5px; font-weight:500;
+  cursor:pointer; transition:border-color var(--trans),color var(--trans),background var(--trans);
+  white-space:nowrap;
 }
-.adm-artist-chip:hover { border-color: var(--accent); color: var(--accent); }
+.adm-artist-chip:hover  { border-color:var(--accent); color:var(--accent); }
+.adm-artist-chip.active { border-color:var(--accent); background:var(--accent-dim); color:var(--accent); }
 
-/* Track table */
+/* preview grid */
+.adm-preview-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(130px,1fr));
+  gap:12px;
+  margin-bottom:8px;
+}
+.adm-prev-card {
+  background:var(--surface2); border:1px solid var(--border);
+  border-radius:10px; overflow:hidden;
+  font-size:12px;
+}
+.adm-prev-thumb {
+  position:relative; padding-top:100%; background:var(--surface3); cursor:zoom-in;
+}
+.adm-prev-thumb img {
+  position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
+}
+.adm-prev-thumb-ph {
+  position:absolute; inset:0;
+  display:flex; align-items:center; justify-content:center; color:var(--muted);
+}
+.adm-prev-name {
+  padding:6px 8px; font-size:11.5px; font-weight:500;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.3;
+}
+
+/* rename form */
+.adm-rename-row {
+  display:flex; align-items:flex-start; gap:14px; margin-bottom:14px;
+  background:var(--surface2); border:1px solid var(--border);
+  border-radius:var(--radius-lg); padding:18px;
+}
+.adm-rename-from { flex:1; }
+.adm-rename-to   { flex:1; }
+.adm-arrow { font-size:26px; color:var(--muted); padding-top:26px; flex-shrink:0; }
+.adm-lbl  { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.8px; color:var(--muted); margin-bottom:6px; }
+.adm-rename-chip {
+  background:var(--surface3); border:1px solid var(--border);
+  border-radius:var(--radius); padding:8px 12px; font-size:13.5px; font-weight:600;
+  color:var(--text); min-height:38px; display:flex; align-items:center;
+}
+.adm-inp { margin-bottom:0 !important; }
+.adm-btn-row { display:flex; gap:8px; }
+.adm-result {
+  margin-top:10px; font-size:13.5px; font-weight:500;
+  padding:8px 12px; border-radius:var(--radius);
+}
+.adm-result.ok  { color:var(--success); background:rgba(76,175,125,.12); }
+.adm-result.err { color:var(--danger);  background:rgba(224,82,82,.12); }
+
+/* track table */
 .adm-track-toolbar {
-  display: flex; align-items: center; gap: 14px; margin-bottom: 14px;
+  display:flex; align-items:center; gap:14px; margin-bottom:12px;
 }
-.adm-track-toolbar .adm-hint { margin: 0; }
 .adm-table-wrap {
-  overflow-x: auto;
-  border: 1px solid var(--border); border-radius: var(--radius);
-  max-height: calc(100vh - 300px); overflow-y: auto;
+  overflow-x:auto; overflow-y:auto;
+  border:1px solid var(--border); border-radius:var(--radius);
+  max-height:calc(100vh - 280px);
 }
-.adm-table {
-  width: 100%; border-collapse: collapse;
-  font-size: 13px;
-}
+.adm-table { width:100%; border-collapse:collapse; font-size:13px; }
 .adm-table th {
-  background: var(--surface2); padding: 10px 12px; text-align: left;
-  font-size: 11px; font-weight: 700; text-transform: uppercase;
-  letter-spacing: .7px; color: var(--muted);
-  position: sticky; top: 0; z-index: 1;
+  background:var(--surface2); padding:9px 10px; text-align:left;
+  font-size:11px; font-weight:700; text-transform:uppercase;
+  letter-spacing:.7px; color:var(--muted);
+  position:sticky; top:0; z-index:1; border-bottom:1px solid var(--border);
 }
-.adm-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
-.adm-table tr:last-child td { border-bottom: none; }
-.adm-table tr:hover td { background: var(--surface2); }
+.adm-table td { padding:6px 8px; border-bottom:1px solid var(--border); vertical-align:middle; }
+.adm-table tr:last-child td { border-bottom:none; }
+.adm-table tr:hover td { background:rgba(255,255,255,.025); }
+
+/* thumbnail cell */
+.adm-row-thumb {
+  width:40px; height:40px; border-radius:6px;
+  object-fit:cover; background:var(--surface3);
+  cursor:zoom-in; flex-shrink:0; display:block;
+  transition:transform var(--trans);
+}
+.adm-row-thumb:hover { transform:scale(1.08); }
+.adm-thumb-ph {
+  width:40px; height:40px; border-radius:6px;
+  background:var(--surface3);
+  display:flex; align-items:center; justify-content:center; color:var(--muted);
+}
 
 .adm-editable {
-  width: 100%; background: transparent; border: none; color: var(--text);
-  font-size: 13px; font-family: inherit; padding: 2px 4px; border-radius: 4px;
-  transition: background var(--trans), border var(--trans);
+  width:100%; background:transparent; border:1px solid transparent;
+  color:var(--text); font-size:13px; font-family:inherit;
+  padding:4px 6px; border-radius:5px;
+  transition:background var(--trans),border-color var(--trans);
 }
-.adm-editable:hover { background: var(--surface3); }
-.adm-editable:focus { outline: none; background: var(--surface3); border: 1px solid var(--accent); }
+.adm-editable:hover  { background:var(--surface3); border-color:var(--border); }
+.adm-editable:focus  { outline:none; background:var(--surface3); border-color:var(--accent); }
 
 .adm-save-btn {
-  background: none; border: 1px solid var(--border); color: var(--muted);
-  border-radius: 6px; padding: 3px 10px; font-size: 11.5px; font-weight: 600;
-  cursor: pointer; transition: border-color var(--trans), color var(--trans);
-  white-space: nowrap;
+  background:none; border:1px solid var(--border); color:var(--muted);
+  border-radius:6px; padding:4px 10px; font-size:11.5px; font-weight:600;
+  cursor:pointer; transition:border-color var(--trans),color var(--trans);
 }
-.adm-save-btn:hover { border-color: var(--accent); color: var(--accent); }
-.adm-save-btn.saved { border-color: var(--success); color: var(--success); pointer-events: none; }
+.adm-save-btn:hover  { border-color:var(--accent); color:var(--accent); }
+.adm-save-btn.saved  { border-color:var(--success); color:var(--success); pointer-events:none; }
 
-@media (max-width: 700px) {
-  .adm-rename-row { flex-direction: column; }
-  .adm-arrow { transform: rotate(90deg); padding-top: 0; }
+@media (max-width:700px) {
+  .adm-rename-row { flex-direction:column; }
+  .adm-arrow { transform:rotate(90deg); padding-top:0; align-self:center; }
+  .adm-preview-grid { grid-template-columns:repeat(3,1fr); }
 }
 </style>
 
 <script>
-/* Admin panel — SPA-safe, window.* scope */
+/* ════════════════════════════════════════════════════════════
+   Admin panel — all window.* for SPA safety
+   ════════════════════════════════════════════════════════════ */
 
-var _admAllTracks  = [];
 var _admAllArtists = [];
+var _admAllTracks  = [];
 var _admSelArtist  = null;
 
-/* ── Tab switch ─────────────────────────────────────────────── */
+/* ── Tab switch ───────────────────────────────────────────── */
 window.admSwitchTab = function(tab) {
-  document.getElementById('adm-bulk').style.display   = tab === 'bulk'   ? '' : 'none';
-  document.getElementById('adm-tracks').style.display = tab === 'tracks' ? '' : 'none';
-  document.getElementById('tab-bulk').classList.toggle('active',   tab === 'bulk');
-  document.getElementById('tab-tracks').classList.toggle('active', tab === 'tracks');
+  document.getElementById('adm-bulk').style.display   = tab==='bulk'   ? '' : 'none';
+  document.getElementById('adm-tracks').style.display = tab==='tracks' ? '' : 'none';
+  document.getElementById('tab-bulk').classList.toggle('active',   tab==='bulk');
+  document.getElementById('tab-tracks').classList.toggle('active', tab==='tracks');
   if (tab === 'tracks' && !_admAllTracks.length) loadAdmTracks();
 };
 
-/* ── Load artists ───────────────────────────────────────────── */
+/* ── Lightbox ─────────────────────────────────────────────── */
+window.openLightbox = function(src) {
+  var lb  = document.getElementById('adm-lightbox');
+  var img = document.getElementById('adm-lb-img');
+  if (!lb || !img) return;
+  img.src = src;
+  lb.style.display = 'flex';
+};
+window.closeLightbox = function() {
+  var lb = document.getElementById('adm-lightbox');
+  if (lb) lb.style.display = 'none';
+};
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') closeLightbox();
+});
+
+/* ── Load artist list ─────────────────────────────────────── */
 function loadAdmArtists() {
   fetch('/api/admin/artists')
     .then(function(r) { return r.json(); })
     .then(function(data) {
       _admAllArtists = data;
-      renderFullArtistList(data);
+      renderArtistChips(data);
     })
-    .catch(function() {});
+    .catch(function() {
+      document.getElementById('adm-full-artist-list').innerHTML =
+        '<p style="color:var(--danger);font-size:13px">Failed to load artists.</p>';
+    });
 }
 
-function renderFullArtistList(artists) {
+function renderArtistChips(artists) {
   var el = document.getElementById('adm-full-artist-list');
   if (!el) return;
   el.innerHTML = '';
+  if (!artists.length) {
+    el.innerHTML = '<p style="color:var(--muted);font-size:13px">No artists found.</p>';
+    return;
+  }
   artists.forEach(function(a) {
     var chip = document.createElement('div');
     chip.className = 'adm-artist-chip';
     chip.textContent = a.artist + ' (' + a.count + ')';
-    chip.addEventListener('click', function() { selectAdmArtist(a); });
+    chip.dataset.artist = a.artist;
+    chip.addEventListener('click', function() {
+      document.querySelectorAll('.adm-artist-chip').forEach(function(c) { c.classList.remove('active'); });
+      chip.classList.add('active');
+      selectAdmArtist(a);
+    });
     el.appendChild(chip);
   });
 }
 
-/* ── Artist dropdown ────────────────────────────────────────── */
-window.filterArtistList = function(val) {
-  var list = document.getElementById('artist-select-list');
-  if (!list) return;
-  var v = val.trim().toLowerCase();
-  var filtered = v
-    ? _admAllArtists.filter(function(a) { return a.artist.toLowerCase().includes(v); })
-    : _admAllArtists;
-  list.innerHTML = '';
-  filtered.slice(0, 30).forEach(function(a) {
-    var div = document.createElement('div');
-    div.className = 'adm-artist-opt';
-    div.innerHTML = '<span>' + esc(a.artist) + '</span><span class="cnt">' + a.count + '</span>';
-    div.addEventListener('click', function() {
-      selectAdmArtist(a);
-      list.classList.remove('open');
-    });
-    list.appendChild(div);
-  });
-  list.classList.toggle('open', filtered.length > 0 && v.length > 0);
-};
-
+/* ── Select artist → load preview ────────────────────────── */
 function selectAdmArtist(a) {
   _admSelArtist = a;
-  var inp = document.getElementById('old-artist-inp');
-  if (inp) inp.value = a.artist;
-  var info = document.getElementById('adm-selected-info');
-  if (info) {
-    info.style.display = '';
-    document.getElementById('adm-sel-artist').textContent = a.artist;
-    document.getElementById('adm-sel-count').textContent  = a.count;
-  }
-  document.getElementById('artist-select-list').classList.remove('open');
+
+  /* Show form with "from" filled */
+  var fromChip = document.getElementById('adm-from-chip');
+  if (fromChip) fromChip.textContent = a.artist;
   var newInp = document.getElementById('new-artist-inp');
-  if (newInp) { newInp.focus(); newInp.select(); }
+  if (newInp) { newInp.value = ''; newInp.focus(); }
+  document.getElementById('adm-rename-form').style.display = '';
+
+  /* Reset result banner */
+  var res = document.getElementById('adm-rename-result');
+  if (res) res.style.display = 'none';
+
+  /* Load & show preview */
+  var pw   = document.getElementById('adm-preview-wrap');
+  var grid = document.getElementById('adm-preview-grid');
+  var artLabel = document.getElementById('adm-preview-artist');
+  var cntLabel = document.getElementById('adm-preview-count');
+  if (!pw || !grid) return;
+
+  if (artLabel) artLabel.textContent = a.artist;
+  if (cntLabel) cntLabel.textContent = '— loading…';
+  grid.innerHTML = '<p style="color:var(--muted);font-size:13px;grid-column:1/-1">Loading tracks…</p>';
+  pw.style.display = '';
+
+  fetch('/api/admin/tracks?artist=' + encodeURIComponent(a.artist))
+    .then(function(r) { return r.json(); })
+    .then(function(tracks) {
+      if (cntLabel) cntLabel.textContent = '(' + tracks.length + ' track' + (tracks.length!==1?'s':'') + ')';
+      grid.innerHTML = '';
+      if (!tracks.length) {
+        grid.innerHTML = '<p style="color:var(--muted);font-size:13px;grid-column:1/-1">No tracks found.</p>';
+        return;
+      }
+      tracks.forEach(function(t) {
+        var card = document.createElement('div');
+        card.className = 'adm-prev-card';
+        card.innerHTML =
+          '<div class="adm-prev-thumb" onclick="openLightbox(\'' + esc(t.thumbUrl) + '\')" title="Click to zoom">' +
+            '<img src="' + esc(t.thumbUrl) + '" alt="" loading="lazy" ' +
+                 'onerror="this.style.display=\'none\';this.nextSibling.style.display=\'flex\'">' +
+            '<div class="adm-prev-thumb-ph" style="display:none">' +
+              '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>' +
+            '</div>' +
+          '</div>' +
+          '<div class="adm-prev-name" title="' + esc(t.name) + '">' + esc(t.name) + '</div>';
+        grid.appendChild(card);
+      });
+    })
+    .catch(function() {
+      grid.innerHTML = '<p style="color:var(--danger);font-size:13px;grid-column:1/-1">Failed to load tracks.</p>';
+    });
 }
 
-/* Close dropdown on outside click */
-document.addEventListener('click', function(e) {
-  if (!e.target.closest('.adm-artist-select-wrap')) {
-    var list = document.getElementById('artist-select-list');
-    if (list) list.classList.remove('open');
-  }
-});
-
-/* ── Bulk rename ────────────────────────────────────────────── */
+/* ── Bulk rename ──────────────────────────────────────────── */
 window.doBulkRename = function() {
-  var oldVal = (document.getElementById('old-artist-inp').value || '').trim();
+  var oldVal = _admSelArtist ? _admSelArtist.artist : '';
   var newVal = (document.getElementById('new-artist-inp').value || '').trim();
   var res    = document.getElementById('adm-rename-result');
   if (!oldVal || !newVal) {
-    res.textContent = 'Both fields required.';
-    res.className   = 'adm-result err';
-    res.style.display = '';
+    res.textContent = 'Select an artist and enter a new name first.';
+    res.className = 'adm-result err'; res.style.display = '';
     return;
   }
   if (oldVal === newVal) {
     res.textContent = 'Old and new names are the same.';
-    res.className   = 'adm-result err';
-    res.style.display = '';
+    res.className = 'adm-result err'; res.style.display = '';
     return;
   }
   fetch('/api/admin/bulk-rename', {
@@ -298,27 +399,28 @@ window.doBulkRename = function() {
   .then(function(r) { return r.json(); })
   .then(function(data) {
     if (data.error) throw new Error(data.error);
-    res.textContent = '✓ Renamed ' + data.updated + ' tracks from "' + oldVal + '" → "' + newVal + '"';
-    res.className   = 'adm-result ok';
-    res.style.display = '';
+    res.textContent = '✓ Renamed ' + data.updated + ' track' + (data.updated!==1?'s':'') +
+                      ' from "' + oldVal + '" → "' + newVal + '"';
+    res.className = 'adm-result ok'; res.style.display = '';
     clearBulkForm();
-    loadAdmArtists(); /* refresh artist list */
+    loadAdmArtists();
   })
   .catch(function(e) {
     res.textContent = 'Error: ' + e.message;
-    res.className   = 'adm-result err';
-    res.style.display = '';
+    res.className = 'adm-result err'; res.style.display = '';
   });
 };
 
 window.clearBulkForm = function() {
   _admSelArtist = null;
-  var oi = document.getElementById('old-artist-inp'); if (oi) oi.value = '';
-  var ni = document.getElementById('new-artist-inp'); if (ni) ni.value = '';
-  var info = document.getElementById('adm-selected-info'); if (info) info.style.display = 'none';
+  document.querySelectorAll('.adm-artist-chip').forEach(function(c) { c.classList.remove('active'); });
+  var ni = document.getElementById('new-artist-inp');        if (ni) ni.value = '';
+  var fw = document.getElementById('adm-rename-form');       if (fw) fw.style.display = 'none';
+  var pw = document.getElementById('adm-preview-wrap');      if (pw) pw.style.display = 'none';
+  var res = document.getElementById('adm-rename-result');    if (res) res.style.display = 'none';
 };
 
-/* ── Track table ────────────────────────────────────────────── */
+/* ── Track table ──────────────────────────────────────────── */
 window.loadAdmTracks = function() {
   fetch('/api/admin/tracks')
     .then(function(r) { return r.json(); })
@@ -330,7 +432,7 @@ window.loadAdmTracks = function() {
     })
     .catch(function() {
       document.getElementById('adm-track-body').innerHTML =
-        '<tr><td colspan="3" style="color:var(--danger);padding:16px">Failed to load tracks.</td></tr>';
+        '<tr><td colspan="4" style="color:var(--danger);padding:16px">Failed to load tracks.</td></tr>';
     });
 };
 
@@ -343,65 +445,111 @@ window.filterTrackTable = function(val) {
     : _admAllTracks;
   renderTrackTable(filtered);
   var cnt = document.getElementById('adm-track-count');
-  if (cnt) cnt.textContent = filtered.length + ' tracks' + (v ? ' (filtered)' : '');
+  if (cnt) cnt.textContent = filtered.length + ' track' + (filtered.length!==1?'s':'') + (v ? ' (filtered)' : '');
 };
 
 function renderTrackTable(tracks) {
   var tbody = document.getElementById('adm-track-body');
   if (!tbody) return;
   if (!tracks.length) {
-    tbody.innerHTML = '<tr><td colspan="3" style="color:var(--muted);padding:16px">No tracks found.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="4" style="color:var(--muted);padding:16px">No tracks found.</td></tr>';
     return;
   }
   tbody.innerHTML = '';
   tracks.forEach(function(t) {
     var tr = document.createElement('tr');
     tr.dataset.id = t.id;
-    tr.innerHTML =
-      '<td><input class="adm-editable" data-field="name" value="' + esc(t.name) + '" data-orig="' + esc(t.name) + '"></td>' +
-      '<td><input class="adm-editable adm-artist-field" data-field="artist" value="' + esc(t.artist) + '" data-orig="' + esc(t.artist) + '"></td>' +
-      '<td><button class="adm-save-btn" onclick="saveTrackRow(this)">Save</button></td>';
+
+    /* Thumbnail cell */
+    var tdThumb = document.createElement('td');
+    if (t.thumbUrl) {
+      var img = document.createElement('img');
+      img.className = 'adm-row-thumb';
+      img.src = t.thumbUrl;
+      img.alt = '';
+      img.loading = 'lazy';
+      img.title = 'Click to expand';
+      img.addEventListener('error', function() {
+        var ph = document.createElement('div');
+        ph.className = 'adm-thumb-ph';
+        ph.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>';
+        img.replaceWith(ph);
+      });
+      img.addEventListener('click', function() { openLightbox(t.thumbUrl); });
+      tdThumb.appendChild(img);
+    } else {
+      var ph = document.createElement('div');
+      ph.className = 'adm-thumb-ph';
+      ph.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>';
+      tdThumb.appendChild(ph);
+    }
+    tr.appendChild(tdThumb);
+
+    /* Name cell */
+    var tdName = document.createElement('td');
+    var nameInp = document.createElement('input');
+    nameInp.className = 'adm-editable';
+    nameInp.dataset.field = 'name';
+    nameInp.value = t.name;
+    nameInp.dataset.orig = t.name;
+    tdName.appendChild(nameInp);
+    tr.appendChild(tdName);
+
+    /* Artist cell */
+    var tdArtist = document.createElement('td');
+    var artistInp = document.createElement('input');
+    artistInp.className = 'adm-editable adm-artist-field';
+    artistInp.dataset.field = 'artist';
+    artistInp.value = t.artist;
+    artistInp.dataset.orig = t.artist;
+    tdArtist.appendChild(artistInp);
+    tr.appendChild(tdArtist);
+
+    /* Save cell */
+    var tdSave = document.createElement('td');
+    var saveBtn = document.createElement('button');
+    saveBtn.className = 'adm-save-btn';
+    saveBtn.textContent = 'Save';
+    saveBtn.addEventListener('click', function() { saveTrackRow(saveBtn); });
+    tdSave.appendChild(saveBtn);
+    tr.appendChild(tdSave);
+
     tbody.appendChild(tr);
   });
 }
 
 window.saveTrackRow = function(btn) {
-  var tr     = btn.closest('tr');
-  var id     = tr.dataset.id;
+  var tr        = btn.closest('tr');
+  var id        = tr.dataset.id;
   var nameInp   = tr.querySelector('[data-field="name"]');
   var artistInp = tr.querySelector('[data-field="artist"]');
-  var name   = nameInp   ? nameInp.value.trim()   : null;
-  var artist = artistInp ? artistInp.value.trim()  : null;
+  var name      = nameInp   ? nameInp.value.trim()   : null;
+  var artist    = artistInp ? artistInp.value.trim()  : null;
 
   var saves = [];
-  if (name   !== null && name   !== nameInp.dataset.orig)
-    saves.push(fetch('/api/admin/track/' + id + '/name',   { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name:   name})}));
-  if (artist !== null && artist !== artistInp.dataset.orig)
-    saves.push(fetch('/api/admin/track/' + id + '/artist', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({artist: artist})}));
+  if (name   !== null && name   !== (nameInp.dataset.orig   || ''))
+    saves.push(fetch('/api/admin/track/'+id+'/name',   {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:   name})}));
+  if (artist !== null && artist !== (artistInp.dataset.orig || ''))
+    saves.push(fetch('/api/admin/track/'+id+'/artist', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({artist: artist})}));
 
   if (!saves.length) {
-    btn.textContent = 'No change';
-    setTimeout(function() { btn.textContent = 'Save'; }, 1500);
+    btn.textContent = 'No change'; setTimeout(function(){ btn.textContent='Save'; }, 1400);
     return;
   }
 
   Promise.all(saves)
     .then(function() {
-      btn.className = 'adm-save-btn saved';
-      btn.textContent = 'Saved ✓';
+      btn.className = 'adm-save-btn saved'; btn.textContent = 'Saved ✓';
       if (nameInp)   nameInp.dataset.orig   = name;
       if (artistInp) artistInp.dataset.orig = artist;
-      /* Update local cache */
-      var cached = _admAllTracks.find(function(t) { return String(t.id) === String(id); });
-      if (cached) { if (name) cached.name = name; if (artist) cached.artist = artist; }
-      setTimeout(function() {
-        btn.className = 'adm-save-btn';
-        btn.textContent = 'Save';
-      }, 2000);
+      /* refresh cache */
+      var cached = _admAllTracks.find(function(t){ return String(t.id)===String(id); });
+      if (cached){ if(name) cached.name=name; if(artist) cached.artist=artist; }
+      setTimeout(function(){ btn.className='adm-save-btn'; btn.textContent='Save'; }, 2200);
     })
-    .catch(function() { showToast('Save failed', 'err'); });
+    .catch(function(){ showToast('Save failed','err'); });
 };
 
-/* ── Boot ───────────────────────────────────────────────────── */
+/* Boot */
 loadAdmArtists();
 </script>

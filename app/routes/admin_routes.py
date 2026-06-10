@@ -28,13 +28,22 @@ def admin_page():
     return render_template("base.html")
 
 
-# ── All tracks (for admin table) ──────────────────────────────────
+# ── All tracks (for admin table); optional ?artist= filter ────────
 @admin_bp.route("/api/admin/tracks")
 @admin_required
 def admin_tracks():
-    tracks = Track.query.order_by(Track.artist.asc(), Track.name.asc()).all()
+    artist_filter = request.args.get("artist", "").strip()
+    q = Track.query
+    if artist_filter:
+        q = q.filter(Track.artist == artist_filter)
+    tracks = q.order_by(Track.artist.asc(), Track.name.asc()).all()
     return jsonify([
-        {"id": t.id, "name": t.name, "artist": t.artist or ""}
+        {
+            "id":       t.id,
+            "name":     t.name,
+            "artist":   t.artist or "",
+            "thumbUrl": url_for("stream.thumbnail", track_id=t.id),
+        }
         for t in tracks
     ])
 
