@@ -10,6 +10,7 @@ from app.routes import (
 )
 from app.routes.offline_routes import offline_bp
 from app.routes.video_routes import video_bp
+from app.routes.stats_routes import stats_bp
 from apscheduler.schedulers.background import BackgroundScheduler
 import atexit
 
@@ -34,6 +35,34 @@ def create_app() -> Flask:
     app.register_blueprint(stream_bp)
     app.register_blueprint(offline_bp)
     app.register_blueprint(video_bp)
+    app.register_blueprint(stats_bp)
+
+    # ── Context processor: inject playlists into every template ──
+    @app.context_processor
+    def inject_sidebar_data():
+        from flask_login import current_user
+        from app.models import Playlist
+        from app.models.video_playlist import VideoPlaylist
+        from app.services.playlist_service import PlaylistService
+        try:
+            if current_user.is_authenticated:
+                pls = (
+                    Playlist.query
+                    .filter_by(user_id=current_user.id)
+                    .order_by(Playlist.created.desc())
+                    .all()
+                )
+                PlaylistService.attach_playlist_thumbnails(pls)
+                vpls = (
+                    VideoPlaylist.query
+                    .filter_by(user_id=current_user.id)
+                    .order_by(VideoPlaylist.created.desc())
+                    .all()
+                )
+                return dict(playlists=pls, video_playlists=vpls)
+        except Exception:
+            pass
+        return dict(playlists=[], video_playlists=[])
 
     # ── Auto-sync every 5 minutes ──────────────────────────────
     from app.services.music_service import MusicService

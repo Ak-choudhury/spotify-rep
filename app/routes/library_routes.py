@@ -10,6 +10,15 @@ from app.extensions import db
 library_bp = Blueprint("library", __name__)
 
 
+@library_bp.route("/artists")
+@login_required
+def artists_page():
+    """Artists browse page (SPA partial or full base)."""
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return render_template("artists_partial.html")
+    return render_template("base.html", _active_url="/artists")
+
+
 @library_bp.route("/")
 @login_required
 def index():

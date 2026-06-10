@@ -534,6 +534,54 @@
     .btn-g { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
     .btn-row { display: flex; gap: 8px; }
 
+    /* ── Quick playlist popover ─────────────────────────────────── */
+    #pl-pop {
+      position: fixed;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      z-index: 2500;
+      width: 220px;
+      box-shadow: 0 10px 36px rgba(0,0,0,.7);
+      overflow: hidden;
+      display: none;
+    }
+    #pl-pop.open { display: block; }
+    #pl-pop-list { max-height: 200px; overflow-y: auto; }
+    .pp-item {
+      display: flex; align-items: center; gap: 9px;
+      padding: 9px 12px; cursor: pointer;
+      transition: background var(--trans);
+      font-size: 13px;
+    }
+    .pp-item:hover { background: var(--surface2); }
+    .pp-item img { width: 28px; height: 28px; border-radius: 4px; background: var(--surface3); flex-shrink: 0; }
+    .pp-item-ph { width: 28px; height: 28px; border-radius: 4px; background: var(--surface3); flex-shrink: 0; display:flex; align-items:center; justify-content:center; }
+    .pp-divider { height: 1px; background: var(--border); margin: 2px 0; }
+    .pp-new {
+      display: flex; align-items: center; gap: 8px;
+      padding: 9px 12px; cursor: pointer;
+      font-size: 13px; color: var(--accent);
+      transition: background var(--trans);
+    }
+    .pp-new:hover { background: var(--surface2); }
+    #pl-pop-new-row {
+      padding: 8px 10px;
+      border-top: 1px solid var(--border);
+      display: none; gap: 6px;
+    }
+    #pl-pop-new-row.on { display: flex; }
+    #pl-pop-new-inp {
+      flex: 1; background: var(--surface2); border: 1px solid var(--border);
+      border-radius: var(--radius); color: var(--text); padding: 5px 8px;
+      font-size: 12px;
+    }
+    #pl-pop-new-inp:focus { outline: none; border-color: var(--accent); }
+    #pl-pop-new-ok {
+      background: var(--accent); color: #fff; border: none;
+      border-radius: var(--radius); padding: 5px 10px; font-size: 12px; font-weight: 600;
+    }
+
     /* settings */
     .set-row {
       display: flex; align-items: center; justify-content: space-between;
@@ -573,9 +621,9 @@
       to   { transform: translateX(var(--mq-end, 0px)); }
     }
     .mq { overflow: hidden; white-space: nowrap; }
-    .mq-i { display: inline-block; }
-    /* duration + --mq-end set per-element in JS so all scroll at same px/s */
-    .mq.go .mq-i { animation: mq linear infinite; }
+    .mq-i { display: inline-block; white-space: nowrap; }
+    /* --mq-dur and --mq-end are both set per-element in JS */
+    .mq.go .mq-i { animation: mq var(--mq-dur, 0.001s) linear infinite; }
 
     /* ── Custom colour picker ────────────────────────────────────────── */
     .color-pick {
@@ -729,6 +777,14 @@
           <rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>
         </svg>
         All Tracks
+      </button>
+
+      <button class="sidebar-link" data-url="/artists" onclick="loadPage('/artists')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"/><path d="M21 21v-2a4 4 0 0 0-3-3.85"/>
+        </svg>
+        Artists
       </button>
 
       <button class="sidebar-link" data-url="/offline" onclick="loadPage('/offline')" id="offline-link">
@@ -1013,6 +1069,20 @@
   <div id="sleep-disp"></div>
 </div>
 
+<!-- ── Quick playlist popover ─────────────────────────────────────── -->
+<div id="pl-pop">
+  <div id="pl-pop-list"></div>
+  <div class="pp-divider"></div>
+  <div class="pp-new" onclick="showPlPopNew()">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    New Playlist
+  </div>
+  <div id="pl-pop-new-row">
+    <input id="pl-pop-new-inp" type="text" placeholder="Playlist name…">
+    <button id="pl-pop-new-ok" onclick="doPlPopCreate()">Add</button>
+  </div>
+</div>
+
 <!-- ── Add-to-playlist modal ──────────────────────────────────────── -->
 <div class="overlay" id="pl-modal" onclick="if(event.target===this)closeOverlay('pl-modal')">
   <div class="modal">
@@ -1084,6 +1154,21 @@
         <div class="sw" style="background:#201c14" data-c="#201c14" onclick="pickCard(this)" title="Gold"></div>
         <input type="color" class="color-pick" id="card-custom" value="#1c1c22"
                oninput="pickCardCustom(this.value)" title="Custom card colour">
+      </div>
+    </div>
+    <div class="set-row">
+      <div>
+        <div class="set-lbl">Text Colour</div>
+        <div class="set-sub">Body and title text</div>
+      </div>
+      <div class="swatches" id="text-swatches">
+        <div class="sw on" style="background:#e8e8e8" data-c="#e8e8e8" onclick="pickText(this)" title="Default"></div>
+        <div class="sw" style="background:#ffffff" data-c="#ffffff" onclick="pickText(this)" title="White"></div>
+        <div class="sw" style="background:#f0e6d3" data-c="#f0e6d3" onclick="pickText(this)" title="Warm"></div>
+        <div class="sw" style="background:#c8d8e8" data-c="#c8d8e8" onclick="pickText(this)" title="Cool"></div>
+        <div class="sw" style="background:#d4e8d4" data-c="#d4e8d4" onclick="pickText(this)" title="Soft green"></div>
+        <input type="color" class="color-pick" id="text-custom" value="#e8e8e8"
+               oninput="pickTextCustom(this.value)" title="Custom text colour">
       </div>
     </div>
     <div class="set-row">
@@ -1285,6 +1370,13 @@ window.loadSettings = function() {
     });
     var cp = document.getElementById('card-custom'); if (cp) cp.value = s.cardColor;
   }
+  if (s.textColor) {
+    document.documentElement.style.setProperty('--text', s.textColor);
+    document.querySelectorAll('#text-swatches .sw').forEach(function(sw) {
+      sw.classList.toggle('on', sw.dataset.c === s.textColor);
+    });
+    var tp = document.getElementById('text-custom'); if (tp) tp.value = s.textColor;
+  }
   if (s.crossfade)         { var e = document.getElementById('cf-select');     if (e) e.value = s.crossfade; }
   if (s.marqueeSpeed)      { var e = document.getElementById('marquee-speed'); if (e) e.value = s.marqueeSpeed; }
   if (s.marquee === false) { var e = document.getElementById('tog-marquee');   if (e) e.checked = false; }
@@ -1338,6 +1430,19 @@ window.pickCardCustom = function(val) {
   document.documentElement.style.setProperty('--surface2', val);
   saveSetting('cardColor', val);
   document.querySelectorAll('#card-swatches .sw').forEach(function(s){ s.classList.remove('on'); });
+};
+
+/* ── Text colour ───────────────────────────────────────────────── */
+window.pickText = function(el) {
+  document.documentElement.style.setProperty('--text', el.dataset.c);
+  saveSetting('textColor', el.dataset.c);
+  document.querySelectorAll('#text-swatches .sw').forEach(function(s){ s.classList.remove('on'); });
+  el.classList.add('on');
+};
+window.pickTextCustom = function(val) {
+  document.documentElement.style.setProperty('--text', val);
+  saveSetting('textColor', val);
+  document.querySelectorAll('#text-swatches .sw').forEach(function(s){ s.classList.remove('on'); });
 };
 
 /* ── SPA nav ───────────────────────────────────────────────────── */
@@ -1688,6 +1793,12 @@ window.playTrack = function(idOrUrl, name, artist, audioUrlOrThumb, thumbUrl) {
   if (id !== null) {
     var idx = window.queue.findIndex(function(t) { return t.id == id; });
     if (idx >= 0) window.qIdx = idx;
+    /* Record listen event (fire-and-forget, no error handling needed) */
+    fetch('/api/listen', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ track_id: id })
+    }).catch(function(){});
   }
   renderQueue();
   document.querySelectorAll('[data-track-id]').forEach(function(el) {
@@ -1872,49 +1983,115 @@ window.setSleep = function(mins) {
   }, 1000);
 };
 
-/* ── Add to playlist ───────────────────────────────────────────── */
-window.openAddToPlaylist = function(trackId) {
-  window.pendingTid = trackId;
+/* ── Add to playlist — quick popover ──────────────────────────── */
+window._plPopTid = null;
+
+/* Close popover when clicking outside */
+document.addEventListener('click', function(e) {
+  var pop = document.getElementById('pl-pop');
+  if (pop && !pop.contains(e.target) && !e.target.closest('[data-pl-trigger]')) {
+    pop.classList.remove('open');
+  }
+}, true);
+
+window.openAddToPlaylist = function(trackId, triggerEl) {
+  window._plPopTid = trackId;
+  var pop  = document.getElementById('pl-pop');
+  var list = document.getElementById('pl-pop-list');
+  var newRow = document.getElementById('pl-pop-new-row');
+  if (!pop || !list) return;
+
+  /* Reset new-row */
+  newRow.classList.remove('on');
+  var inp = document.getElementById('pl-pop-new-inp');
+  if (inp) inp.value = '';
+
+  /* Position near trigger button */
+  if (triggerEl) {
+    var rect = triggerEl.getBoundingClientRect();
+    var top  = rect.bottom + 6;
+    var left = rect.left;
+    /* Stay inside viewport */
+    if (left + 220 > window.innerWidth) left = window.innerWidth - 228;
+    if (top + 280 > window.innerHeight) top = rect.top - 280;
+    pop.style.top  = top  + 'px';
+    pop.style.left = left + 'px';
+  }
+
+  /* Load playlists */
+  list.innerHTML = '<p style="padding:10px 12px;color:var(--muted);font-size:12px">Loading…</p>';
+  pop.classList.add('open');
+
   fetch('/library/playlists/json')
     .then(function(r) { return r.json(); })
     .catch(function() { return []; })
     .then(function(pls) {
-      var list = document.getElementById('pl-list');
       list.innerHTML = '';
       if (!pls.length) {
-        list.innerHTML = '<p style="padding:12px;color:var(--muted);font-size:13px">No playlists yet.</p>';
+        list.innerHTML = '<p style="padding:10px 12px;color:var(--muted);font-size:12px">No playlists yet.</p>';
         return;
       }
       pls.forEach(function(pl) {
         var div = document.createElement('div');
-        div.className = 'pl-item';
+        div.className = 'pp-item';
         div.innerHTML =
           (pl.thumb_track_id
-            ? '<img src="/stream/thumbnail/' + pl.thumb_track_id + '" alt="" loading="lazy">'
-            : '<div style="width:34px;height:34px;border-radius:5px;background:var(--surface3)"></div>') +
+            ? '<img src="/thumbnail/' + pl.thumb_track_id + '" alt="" loading="lazy">'
+            : '<div class="pp-item-ph"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M3 12h18M3 18h12"/></svg></div>') +
           '<span>' + esc(pl.name) + '</span>';
         div.addEventListener('click', function() {
           fetch('/library/playlist/' + pl.id + '/add', {
-            method: 'POST',
+            method:  'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ track_id: trackId })
+            body:    JSON.stringify({ track_id: trackId })
           })
-          .then(function() { showToast('Added to ' + pl.name, 'ok'); closeOverlay('pl-modal'); })
+          .then(function() {
+            showToast('Added to ' + pl.name, 'ok');
+            document.getElementById('pl-pop').classList.remove('open');
+          })
           .catch(function() { showToast('Failed to add track', 'err'); });
         });
         list.appendChild(div);
       });
     });
-  showStep(1);
-  openOverlay('pl-modal');
 };
-window.doCreatePlaylist = function() {
-  var name = document.getElementById('new-pl-name').value.trim();
+
+window.showPlPopNew = function() {
+  var row = document.getElementById('pl-pop-new-row');
+  if (row) {
+    row.classList.add('on');
+    var inp = document.getElementById('pl-pop-new-inp');
+    if (inp) { inp.focus(); }
+  }
+};
+
+window.doPlPopCreate = function() {
+  var inp  = document.getElementById('pl-pop-new-inp');
+  var name = inp ? inp.value.trim() : '';
   if (!name) return;
   fetch('/library/playlist/create', {
-    method: 'POST',
+    method:  'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: name, track_id: window.pendingTid })
+    body:    JSON.stringify({ name: name, track_id: window._plPopTid })
+  })
+  .then(function(r) { return r.json(); })
+  .then(function(data) {
+    showToast('Created & added to ' + data.name, 'ok');
+    document.getElementById('pl-pop').classList.remove('open');
+  })
+  .catch(function() { showToast('Failed to create playlist', 'err'); });
+};
+
+/* Keep old doCreatePlaylist as fallback (used by old modal step-2) */
+window.doCreatePlaylist = function() {
+  var name = (document.getElementById('new-pl-name') || {}).value;
+  if (!name) return;
+  name = name.trim();
+  if (!name) return;
+  fetch('/library/playlist/create', {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body:    JSON.stringify({ name: name, track_id: window.pendingTid })
   })
   .then(function() { showToast('Playlist created!', 'ok'); closeOverlay('pl-modal'); })
   .catch(function() { showToast('Failed to create playlist', 'err'); });
@@ -1952,7 +2129,7 @@ window.initMarquees = function() {
       delete inner.dataset.orig;
     }
     inner.style.removeProperty('--mq-end');
-    inner.style.animationDuration = '';
+    inner.style.removeProperty('--mq-dur');
     var wrap = inner.closest('.mq');
     if (wrap) wrap.classList.remove('go');
   });
@@ -1983,7 +2160,7 @@ window.initMarquees = function() {
             var moveBy = inner.scrollWidth - singleW;
             var dur    = (moveBy / speed).toFixed(2);
             inner.style.setProperty('--mq-end', '-' + moveBy + 'px');
-            inner.style.animationDuration = dur + 's';
+            inner.style.setProperty('--mq-dur',  dur + 's');
             wrap.classList.add('go');
           }
         });
@@ -1993,7 +2170,7 @@ window.initMarquees = function() {
         if (inner.dataset.orig !== undefined) {
           inner.textContent = inner.dataset.orig;
           inner.style.removeProperty('--mq-end');
-          inner.style.animationDuration = '';
+          inner.style.removeProperty('--mq-dur');
           delete inner.dataset.orig;
         }
       }
