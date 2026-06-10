@@ -360,6 +360,43 @@
   .cab { padding: 3px 7px; font-size: 10.5px; }
   .card-name { font-size: 13px; }
 }
+
+/* ── Horizontal scroll arrows ───────────────────────────────── */
+.h-scroll-outer { position: relative; }
+.h-scroll-arrow {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  z-index: 20; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--surface2); border: 1px solid var(--border);
+  box-shadow: 0 2px 12px rgba(0,0,0,.6);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  opacity: 0; pointer-events: none;
+  transition: opacity .15s ease, background var(--trans), border-color var(--trans);
+  color: var(--text);
+}
+.h-scroll-outer:hover .h-scroll-arrow.vis {
+  opacity: 1; pointer-events: auto;
+}
+.h-scroll-arrow:hover {
+  background: var(--accent-dim) !important; border-color: var(--accent);
+}
+.h-scroll-arrow.l { left: -13px; }
+.h-scroll-arrow.r { right: -13px; }
+
+/* ── Section collapse toggle ────────────────────────────────── */
+.sec-toggle-btn {
+  background: none; border: none; color: var(--muted);
+  cursor: pointer; padding: 3px 5px; margin-left: auto;
+  display: flex; align-items: center; border-radius: 6px;
+  flex-shrink: 0;
+  transition: color var(--trans), background var(--trans);
+}
+.sec-toggle-btn:hover { color: var(--text); background: var(--surface3); }
+.sec-chevron { display: block; transition: transform .22s ease; }
+.sec-chevron.col { transform: rotate(-90deg); }
+/* Make sure af-bar-hd and stats-hd have flex already (they do, just ensure margin-left:auto works) */
+.af-bar-hd .sec-toggle-btn { margin-left: auto; }
+.stats-hd .sec-toggle-btn   { margin-left: auto; }
 </style>
 
 <script>
@@ -474,10 +511,13 @@ window._buildArtistCard = function(a, size, posClass) {
   circle.appendChild(ph);
   card.appendChild(circle);
 
-  /* Label */
+  /* Label — marquee if text overflows */
   var label = document.createElement('div');
-  label.className = 'af-name';
-  label.textContent = a.artist;
+  label.className = 'af-name mq';
+  var nameSpan = document.createElement('span');
+  nameSpan.className = 'mq-i';
+  nameSpan.textContent = a.artist;
+  label.appendChild(nameSpan);
   card.appendChild(label);
 
   card.addEventListener('click', function() {
@@ -485,6 +525,51 @@ window._buildArtistCard = function(a, size, posClass) {
     else                                    window.filterByArtist(a.artist);
   });
   return card;
+};
+
+/* ── Collapse toggle: appends chevron btn to headEl, toggles bodyEl ── */
+window._addCollapse = function(sectionEl, headEl, bodyEl, storageKey) {
+  var key = 'sec_col_' + (storageKey || 'x').replace(/[\s\/]/g, '_');
+  var isCol = localStorage.getItem(key) === '1';
+  var btn = document.createElement('button');
+  btn.className = 'sec-toggle-btn';
+  btn.title = 'Collapse / expand';
+  btn.innerHTML = '<svg class="sec-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+  headEl.appendChild(btn);
+  var chev = btn.querySelector('.sec-chevron');
+  if (bodyEl && isCol) { bodyEl.style.display = 'none'; chev.classList.add('col'); }
+  if (bodyEl) {
+    btn.addEventListener('click', function() {
+      var wasHidden = bodyEl.style.display === 'none';
+      bodyEl.style.display = wasHidden ? '' : 'none';
+      chev.classList.toggle('col', !wasHidden);
+      localStorage.setItem(key, wasHidden ? '0' : '1');
+    });
+  }
+};
+
+/* ── Scroll arrows: adds left/right btns to outerEl that scroll scrollEl ── */
+window._addScrollArrows = function(scrollEl, outerEl) {
+  var lBtn = document.createElement('button');
+  lBtn.className = 'h-scroll-arrow l';
+  lBtn.setAttribute('aria-label', 'Scroll left');
+  lBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>';
+  var rBtn = document.createElement('button');
+  rBtn.className = 'h-scroll-arrow r';
+  rBtn.setAttribute('aria-label', 'Scroll right');
+  rBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
+  outerEl.appendChild(lBtn);
+  outerEl.appendChild(rBtn);
+  function upd() {
+    var sl = scrollEl.scrollLeft, sw = scrollEl.scrollWidth, cw = scrollEl.clientWidth;
+    lBtn.classList.toggle('vis', sl > 4);
+    rBtn.classList.toggle('vis', sl + cw < sw - 4);
+  }
+  scrollEl.addEventListener('scroll', upd, {passive:true});
+  setTimeout(upd, 120);
+  setTimeout(upd, 700); /* re-check after images settle */
+  lBtn.addEventListener('click', function() { scrollEl.scrollBy({left: -300, behavior:'smooth'}); });
+  rBtn.addEventListener('click', function() { scrollEl.scrollBy({left:  300, behavior:'smooth'}); });
 };
 
 /* Render stats section into a specific section div */
@@ -497,7 +582,7 @@ window._buildStatCard = function(t) {
       '<div class="stat-card-play"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg></div>' +
     '</div>' +
     '<div class="stat-card-body">' +
-      '<div class="stat-card-name">' + esc(t.name) + '</div>' +
+      '<div class="stat-card-name mq"><span class="mq-i">' + esc(t.name) + '</span></div>' +
       '<div class="stat-card-artist">' + esc(t.artist || '—') + '</div>' +
       (t.count ? '<div class="stat-card-cnt">▶ ' + t.count + 'x</div>' : '') +
     '</div>';
@@ -509,19 +594,43 @@ window._buildStatCard = function(t) {
 
 window._fillStatSection = function(sectionEl, title, emoji, tracks, emptyMsg) {
   sectionEl.innerHTML = '';
+  var secId = sectionEl.id || title;
+
   if (!tracks || !tracks.length) {
     if (emptyMsg) {
-      sectionEl.innerHTML = '<div class="stats-hd"><h2>' + emoji + ' ' + title + '</h2><span>' + emptyMsg + '</span></div>';
+      var hd2 = document.createElement('div');
+      hd2.className = 'stats-hd';
+      hd2.innerHTML = '<h2>' + emoji + ' ' + title + '</h2><span style="font-size:12px;color:var(--muted)">' + emptyMsg + '</span>';
+      window._addCollapse(sectionEl, hd2, null, secId);
+      sectionEl.appendChild(hd2);
       sectionEl.style.display = '';
     }
     return;
   }
-  sectionEl.innerHTML = '<div class="stats-hd"><h2>' + emoji + ' ' + title + '</h2></div>';
+
+  /* Header */
+  var hd = document.createElement('div');
+  hd.className = 'stats-hd';
+  hd.innerHTML = '<h2>' + emoji + ' ' + title + '</h2>';
+
+  /* Cards row */
   var row = document.createElement('div');
   row.className = 'stats-row';
   tracks.forEach(function(t) { row.appendChild(window._buildStatCard(t)); });
-  sectionEl.appendChild(row);
+
+  /* Outer wrap for scroll arrows */
+  var outer = document.createElement('div');
+  outer.className = 'h-scroll-outer';
+  outer.appendChild(row);
+
+  /* Wire collapse (collapses outer wrap) + scroll arrows */
+  window._addCollapse(sectionEl, hd, outer, secId);
+  window._addScrollArrows(row, outer);
+
+  sectionEl.appendChild(hd);
+  sectionEl.appendChild(outer);
   sectionEl.style.display = '';
+  if (typeof initMarquees === 'function') initMarquees();
 };
 
 /* Master loader: reads layout + settings first, then populates in order */
@@ -574,6 +683,19 @@ window._fillStatSection = function(sectionEl, title, emoji, tracks, emptyMsg) {
             bar.appendChild(window._buildArtistCard(a, circleSize, posClass));
           });
           el.style.display = '';
+          /* Collapse + arrows for artists row */
+          var afHd = el.querySelector('.af-bar-hd');
+          if (afHd && !afHd.dataset.arrowsAdded) {
+            afHd.dataset.arrowsAdded = '1';
+            /* Wrap bar in outer for arrows */
+            var barOuter = document.createElement('div');
+            barOuter.className = 'h-scroll-outer';
+            bar.parentNode.insertBefore(barOuter, bar);
+            barOuter.appendChild(bar);
+            window._addCollapse(el, afHd, barOuter, 'home_artists');
+            window._addScrollArrows(bar, barOuter);
+          }
+          if (typeof initMarquees === 'function') initMarquees();
 
         } else if (sec.id === 'recent') {
           window._fillStatSection(el, sec.label, '🕐', recent, 'Play some tracks — your history will appear here');
