@@ -3,41 +3,55 @@
     <h1 class="lib-title">Admin Panel</h1>
   </div>
 
-  <!-- tabs -->
   <div class="adm-tabs">
-    <button class="adm-tab active" id="tab-bulk"   onclick="admSwitchTab('bulk')">Bulk Rename Artists</button>
-    <button class="adm-tab"        id="tab-tracks" onclick="admSwitchTab('tracks')">Edit All Tracks</button>
+    <button class="adm-tab active" id="tab-bulk"     onclick="admSwitchTab('bulk')">Bulk Rename</button>
+    <button class="adm-tab"        id="tab-tracks"   onclick="admSwitchTab('tracks')">Edit Tracks</button>
+    <button class="adm-tab"        id="tab-settings" onclick="admSwitchTab('settings')">Home Settings</button>
   </div>
 
-  <!-- ══════════════════════════════════════════════════════
-       BULK RENAME TAB
-  ══════════════════════════════════════════════════════════ -->
+  <!-- ══════════════════════════════ BULK RENAME ══════════════════════════════ -->
   <div id="adm-bulk" class="adm-pane">
-    <p class="adm-hint">
-      Pick an artist (channel name) below, review the tracks that belong to it, then type the real artist name and hit <strong>Rename</strong>.
-    </p>
+    <p class="adm-hint">Click an artist chip to see their tracks + thumbnail, then enter the real name and rename.</p>
 
-    <!-- Step 1: pick source artist -->
-    <div class="adm-step-hd">
-      <span class="adm-step-num">1</span> Select a source artist / channel
-    </div>
+    <div class="adm-step-hd"><span class="adm-step-num">1</span> Select artist / channel</div>
     <div class="adm-full-list" id="adm-full-artist-list">
       <p style="color:var(--muted);font-size:13px">Loading…</p>
     </div>
 
-    <!-- Step 2: track preview (hidden until artist picked) -->
     <div id="adm-preview-wrap" style="display:none">
-      <div class="adm-step-hd" style="margin-top:24px">
+      <div class="adm-step-hd" style="margin-top:22px">
         <span class="adm-step-num">2</span>
         Tracks for "<span id="adm-preview-artist"></span>"
         <span id="adm-preview-count" class="adm-step-sub"></span>
       </div>
       <div class="adm-preview-grid" id="adm-preview-grid"></div>
+
+      <!-- artist image upload (shown after artist selected) -->
+      <div class="adm-img-row" id="adm-img-row">
+        <div class="adm-img-preview-wrap">
+          <img id="adm-img-preview" src="" alt="" style="display:none">
+          <div id="adm-img-ph" class="adm-img-ph">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="4"/><path d="M6 20v-1a6 6 0 0 1 12 0v1"/></svg>
+          </div>
+        </div>
+        <div>
+          <div class="adm-lbl" style="margin-bottom:6px">Artist Profile Image</div>
+          <p class="adm-hint" style="margin-bottom:8px">Upload a portrait photo — shows in the artist bar on the homepage for all users.</p>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <label class="btn btn-g adm-upload-lbl" style="cursor:pointer;font-size:13px;padding:7px 14px">
+              Choose Image
+              <input type="file" id="adm-img-file" accept="image/*" style="display:none" onchange="previewArtistImage(this)">
+            </label>
+            <button class="btn btn-p" style="font-size:13px;padding:7px 14px" onclick="uploadArtistImage()">Upload</button>
+            <button class="btn btn-g" id="adm-img-del-btn" style="font-size:13px;padding:7px 14px;display:none" onclick="deleteArtistImage()">Remove image</button>
+          </div>
+          <div id="adm-img-status" style="font-size:12.5px;margin-top:6px"></div>
+        </div>
+      </div>
     </div>
 
-    <!-- Step 3: rename form (hidden until artist picked) -->
     <div id="adm-rename-form" style="display:none">
-      <div class="adm-step-hd" style="margin-top:24px">
+      <div class="adm-step-hd" style="margin-top:22px">
         <span class="adm-step-num">3</span> Enter the real artist name
       </div>
       <div class="adm-rename-row">
@@ -59,23 +73,21 @@
     </div>
   </div>
 
-  <!-- ══════════════════════════════════════════════════════
-       EDIT ALL TRACKS TAB
-  ══════════════════════════════════════════════════════════ -->
+  <!-- ══════════════════════════════ EDIT TRACKS ══════════════════════════════ -->
   <div id="adm-tracks" class="adm-pane" style="display:none">
     <div class="adm-track-toolbar">
       <input type="text" class="inp adm-inp" id="track-search"
              placeholder="Search by name or artist…" oninput="filterTrackTable(this.value)">
-      <span class="adm-hint" id="adm-track-count" style="white-space:nowrap"></span>
+      <span class="adm-hint" id="adm-track-count" style="white-space:nowrap;margin:0"></span>
     </div>
     <div class="adm-table-wrap">
-      <table class="adm-table" id="adm-track-table">
+      <table class="adm-table">
         <thead>
           <tr>
             <th style="width:52px">Thumb</th>
             <th>Track Name</th>
             <th style="width:32%">Artist</th>
-            <th style="width:72px">Save</th>
+            <th style="width:70px">Save</th>
           </tr>
         </thead>
         <tbody id="adm-track-body">
@@ -84,470 +96,619 @@
       </table>
     </div>
   </div>
+
+  <!-- ══════════════════════════════ HOME SETTINGS ══════════════════════════════ -->
+  <div id="adm-settings" class="adm-pane" style="display:none">
+    <p class="adm-hint">These settings apply to <strong>all users</strong> site-wide. Changes save immediately.</p>
+
+    <!-- Artist circle settings -->
+    <div class="adm-set-section">
+      <div class="adm-set-hd">Artist Bar Appearance</div>
+
+      <div class="set-row">
+        <div>
+          <div class="set-lbl">Circle size</div>
+          <div class="set-sub">Size of artist portraits in the home bar</div>
+        </div>
+        <select class="inp" id="artist-circle-size" style="width:100px;margin:0;padding:6px 10px"
+                onchange="saveGlobalSetting('artist_circle_size',this.value)">
+          <option value="60">Small (60px)</option>
+          <option value="80">Medium (80px)</option>
+          <option value="96" selected>Large (96px)</option>
+          <option value="120">X-Large (120px)</option>
+          <option value="150">Huge (150px)</option>
+        </select>
+      </div>
+
+      <div class="set-row">
+        <div>
+          <div class="set-lbl">Label position</div>
+          <div class="set-sub">Where the artist name appears relative to the circle</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="adm-pos-btn active" data-pos="bottom" onclick="setLabelPos('bottom',this)">Bottom</button>
+          <button class="adm-pos-btn" data-pos="top"    onclick="setLabelPos('top',this)">Top</button>
+          <button class="adm-pos-btn" data-pos="left"   onclick="setLabelPos('left',this)">Left</button>
+          <button class="adm-pos-btn" data-pos="right"  onclick="setLabelPos('right',this)">Right</button>
+          <button class="adm-pos-btn" data-pos="none"   onclick="setLabelPos('none',this)">Hidden</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Home section order -->
+    <div class="adm-set-section" style="margin-top:24px">
+      <div class="adm-set-hd">Home Page Section Order</div>
+      <p class="adm-hint" style="margin-bottom:12px">Drag sections to reorder. Toggle to show/hide.</p>
+      <div id="home-layout-list" class="adm-layout-list"></div>
+      <button class="btn btn-p" style="margin-top:12px;font-size:13px" onclick="saveHomeLayout()">Save Section Order</button>
+      <div id="layout-save-msg" style="font-size:12.5px;color:var(--success);margin-top:6px;display:none">✓ Saved</div>
+    </div>
+  </div>
 </div>
 
 <!-- Thumbnail lightbox -->
 <div id="adm-lightbox" onclick="closeLightbox()" style="
-  display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);
+  display:none;position:fixed;inset:0;background:rgba(0,0,0,.88);
   z-index:9000;align-items:center;justify-content:center;cursor:zoom-out">
-  <img id="adm-lb-img" src="" alt="" style="max-width:90vw;max-height:80vh;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.8)">
+  <img id="adm-lb-img" src="" alt="" style="max-width:90vw;max-height:82vh;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.9)">
 </div>
 
 <style>
 .admin-pg { }
 
 /* tabs */
-.adm-tabs {
-  display:flex; gap:6px; margin-bottom:22px;
-  border-bottom:1px solid var(--border);
-}
+.adm-tabs { display:flex;gap:4px;margin-bottom:22px;border-bottom:1px solid var(--border); }
 .adm-tab {
-  background:none; border:none; color:var(--muted);
-  padding:8px 18px; font-size:13.5px; font-weight:600; cursor:pointer;
-  border-bottom:2px solid transparent; margin-bottom:-1px;
+  background:none;border:none;color:var(--muted);
+  padding:8px 18px;font-size:13.5px;font-weight:600;cursor:pointer;
+  border-bottom:2px solid transparent;margin-bottom:-1px;
   transition:color var(--trans),border-color var(--trans);
 }
-.adm-tab.active { color:var(--accent); border-bottom-color:var(--accent); }
+.adm-tab.active { color:var(--accent);border-bottom-color:var(--accent); }
 .adm-tab:hover  { color:var(--text); }
-
 .adm-pane { }
-.adm-hint { font-size:12.5px; color:var(--muted); margin-bottom:18px; line-height:1.55; }
+.adm-hint { font-size:12.5px;color:var(--muted);margin-bottom:14px;line-height:1.55; }
+.adm-inp  { margin-bottom:0 !important; }
 
 /* step headers */
-.adm-step-hd {
-  display:flex; align-items:center; gap:10px;
-  font-size:14px; font-weight:600; margin-bottom:12px;
-}
-.adm-step-num {
-  width:24px; height:24px; border-radius:50%;
-  background:var(--accent); color:#fff;
-  display:flex; align-items:center; justify-content:center;
-  font-size:12px; font-weight:700; flex-shrink:0;
-}
-.adm-step-sub { font-size:12px; color:var(--muted); font-weight:400; }
+.adm-step-hd { display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;margin-bottom:12px; }
+.adm-step-num { width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0; }
+.adm-step-sub { font-size:12px;color:var(--muted);font-weight:400; }
 
-/* artist chip list */
-.adm-full-list {
-  display:flex; flex-wrap:wrap; gap:8px;
-  max-height:260px; overflow-y:auto;
-  padding:4px 0;
-}
+/* artist chips */
+.adm-full-list { display:flex;flex-wrap:wrap;gap:8px;max-height:220px;overflow-y:auto;padding:4px 0; }
 .adm-artist-chip {
-  background:var(--surface2); border:2px solid var(--border);
-  border-radius:99px; padding:5px 14px; font-size:12.5px; font-weight:500;
-  cursor:pointer; transition:border-color var(--trans),color var(--trans),background var(--trans);
+  background:var(--surface2);border:2px solid var(--border);
+  border-radius:99px;padding:5px 14px;font-size:12.5px;font-weight:500;
+  cursor:pointer;transition:border-color var(--trans),color var(--trans),background var(--trans);
   white-space:nowrap;
 }
-.adm-artist-chip:hover  { border-color:var(--accent); color:var(--accent); }
-.adm-artist-chip.active { border-color:var(--accent); background:var(--accent-dim); color:var(--accent); }
+.adm-artist-chip:hover  { border-color:var(--accent);color:var(--accent); }
+.adm-artist-chip.active { border-color:var(--accent);background:var(--accent-dim);color:var(--accent); }
 
 /* preview grid */
 .adm-preview-grid {
-  display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(130px,1fr));
-  gap:12px;
-  margin-bottom:8px;
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin-bottom:16px;
 }
-.adm-prev-card {
-  background:var(--surface2); border:1px solid var(--border);
-  border-radius:10px; overflow:hidden;
-  font-size:12px;
+.adm-prev-card { background:var(--surface2);border:1px solid var(--border);border-radius:10px;overflow:hidden; }
+.adm-prev-thumb { position:relative;padding-top:100%;background:var(--surface3);cursor:zoom-in; }
+.adm-prev-thumb img { position:absolute;inset:0;width:100%;height:100%;object-fit:cover; }
+.adm-prev-thumb-ph { position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted); }
+.adm-prev-name { padding:6px 8px;font-size:11px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+
+/* artist image upload row */
+.adm-img-row {
+  display:flex;gap:16px;align-items:flex-start;
+  background:var(--surface2);border:1px solid var(--border);
+  border-radius:var(--radius-lg);padding:16px;margin-bottom:20px;
 }
-.adm-prev-thumb {
-  position:relative; padding-top:100%; background:var(--surface3); cursor:zoom-in;
+.adm-img-preview-wrap {
+  width:80px;height:80px;border-radius:50%;
+  background:var(--surface3);flex-shrink:0;overflow:hidden;
+  border:2px solid var(--border);
 }
-.adm-prev-thumb img {
-  position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
-}
-.adm-prev-thumb-ph {
-  position:absolute; inset:0;
-  display:flex; align-items:center; justify-content:center; color:var(--muted);
-}
-.adm-prev-name {
-  padding:6px 8px; font-size:11.5px; font-weight:500;
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.3;
-}
+.adm-img-preview-wrap img { width:100%;height:100%;object-fit:cover; }
+.adm-img-ph { width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--muted); }
 
 /* rename form */
 .adm-rename-row {
-  display:flex; align-items:flex-start; gap:14px; margin-bottom:14px;
-  background:var(--surface2); border:1px solid var(--border);
-  border-radius:var(--radius-lg); padding:18px;
+  display:flex;align-items:flex-start;gap:14px;margin-bottom:14px;
+  background:var(--surface2);border:1px solid var(--border);
+  border-radius:var(--radius-lg);padding:18px;
 }
-.adm-rename-from { flex:1; }
-.adm-rename-to   { flex:1; }
-.adm-arrow { font-size:26px; color:var(--muted); padding-top:26px; flex-shrink:0; }
-.adm-lbl  { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.8px; color:var(--muted); margin-bottom:6px; }
+.adm-rename-from,.adm-rename-to { flex:1; }
+.adm-arrow { font-size:26px;color:var(--muted);padding-top:26px;flex-shrink:0; }
+.adm-lbl { font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:6px; }
 .adm-rename-chip {
-  background:var(--surface3); border:1px solid var(--border);
-  border-radius:var(--radius); padding:8px 12px; font-size:13.5px; font-weight:600;
-  color:var(--text); min-height:38px; display:flex; align-items:center;
+  background:var(--surface3);border:1px solid var(--border);
+  border-radius:var(--radius);padding:8px 12px;font-size:13.5px;font-weight:600;
+  min-height:38px;display:flex;align-items:center;
 }
-.adm-inp { margin-bottom:0 !important; }
-.adm-btn-row { display:flex; gap:8px; }
-.adm-result {
-  margin-top:10px; font-size:13.5px; font-weight:500;
-  padding:8px 12px; border-radius:var(--radius);
-}
-.adm-result.ok  { color:var(--success); background:rgba(76,175,125,.12); }
-.adm-result.err { color:var(--danger);  background:rgba(224,82,82,.12); }
+.adm-btn-row { display:flex;gap:8px; }
+.adm-result { margin-top:10px;font-size:13.5px;font-weight:500;padding:8px 12px;border-radius:var(--radius); }
+.adm-result.ok  { color:var(--success);background:rgba(76,175,125,.12); }
+.adm-result.err { color:var(--danger); background:rgba(224,82,82,.12); }
 
 /* track table */
-.adm-track-toolbar {
-  display:flex; align-items:center; gap:14px; margin-bottom:12px;
-}
-.adm-table-wrap {
-  overflow-x:auto; overflow-y:auto;
-  border:1px solid var(--border); border-radius:var(--radius);
-  max-height:calc(100vh - 280px);
-}
-.adm-table { width:100%; border-collapse:collapse; font-size:13px; }
+.adm-track-toolbar { display:flex;align-items:center;gap:14px;margin-bottom:12px; }
+.adm-table-wrap { overflow-x:auto;overflow-y:auto;border:1px solid var(--border);border-radius:var(--radius);max-height:calc(100vh - 280px); }
+.adm-table { width:100%;border-collapse:collapse;font-size:13px; }
 .adm-table th {
-  background:var(--surface2); padding:9px 10px; text-align:left;
-  font-size:11px; font-weight:700; text-transform:uppercase;
-  letter-spacing:.7px; color:var(--muted);
-  position:sticky; top:0; z-index:1; border-bottom:1px solid var(--border);
+  background:var(--surface2);padding:9px 10px;text-align:left;
+  font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;color:var(--muted);
+  position:sticky;top:0;z-index:1;border-bottom:1px solid var(--border);
 }
-.adm-table td { padding:6px 8px; border-bottom:1px solid var(--border); vertical-align:middle; }
+.adm-table td { padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:middle; }
 .adm-table tr:last-child td { border-bottom:none; }
 .adm-table tr:hover td { background:rgba(255,255,255,.025); }
-
-/* thumbnail cell */
-.adm-row-thumb {
-  width:40px; height:40px; border-radius:6px;
-  object-fit:cover; background:var(--surface3);
-  cursor:zoom-in; flex-shrink:0; display:block;
-  transition:transform var(--trans);
-}
-.adm-row-thumb:hover { transform:scale(1.08); }
-.adm-thumb-ph {
-  width:40px; height:40px; border-radius:6px;
-  background:var(--surface3);
-  display:flex; align-items:center; justify-content:center; color:var(--muted);
-}
-
+.adm-row-thumb { width:40px;height:40px;border-radius:6px;object-fit:cover;background:var(--surface3);cursor:zoom-in;display:block;transition:transform var(--trans); }
+.adm-row-thumb:hover { transform:scale(1.1); }
+.adm-thumb-ph { width:40px;height:40px;border-radius:6px;background:var(--surface3);display:flex;align-items:center;justify-content:center;color:var(--muted); }
 .adm-editable {
-  width:100%; background:transparent; border:1px solid transparent;
-  color:var(--text); font-size:13px; font-family:inherit;
-  padding:4px 6px; border-radius:5px;
+  width:100%;background:transparent;border:1px solid transparent;
+  color:var(--text);font-size:13px;font-family:inherit;padding:4px 6px;border-radius:5px;
   transition:background var(--trans),border-color var(--trans);
 }
-.adm-editable:hover  { background:var(--surface3); border-color:var(--border); }
-.adm-editable:focus  { outline:none; background:var(--surface3); border-color:var(--accent); }
+.adm-editable:hover { background:var(--surface3);border-color:var(--border); }
+.adm-editable:focus { outline:none;background:var(--surface3);border-color:var(--accent); }
+.adm-save-btn { background:none;border:1px solid var(--border);color:var(--muted);border-radius:6px;padding:4px 10px;font-size:11.5px;font-weight:600;cursor:pointer;transition:border-color var(--trans),color var(--trans); }
+.adm-save-btn:hover { border-color:var(--accent);color:var(--accent); }
+.adm-save-btn.saved { border-color:var(--success);color:var(--success);pointer-events:none; }
 
-.adm-save-btn {
-  background:none; border:1px solid var(--border); color:var(--muted);
-  border-radius:6px; padding:4px 10px; font-size:11.5px; font-weight:600;
-  cursor:pointer; transition:border-color var(--trans),color var(--trans);
+/* settings tab */
+.adm-set-section { background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:18px 20px; }
+.adm-set-hd { font-size:15px;font-weight:700;margin-bottom:14px; }
+.set-row { display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid var(--border); }
+.set-row:last-child { border-bottom:none; }
+.set-lbl { font-size:14px;font-weight:500; }
+.set-sub { font-size:12px;color:var(--muted);margin-top:1px; }
+.adm-pos-btn {
+  background:var(--surface3);border:1px solid var(--border);color:var(--muted);
+  border-radius:8px;padding:6px 12px;font-size:12.5px;font-weight:500;cursor:pointer;
+  transition:border-color var(--trans),color var(--trans),background var(--trans);
 }
-.adm-save-btn:hover  { border-color:var(--accent); color:var(--accent); }
-.adm-save-btn.saved  { border-color:var(--success); color:var(--success); pointer-events:none; }
+.adm-pos-btn:hover  { border-color:var(--accent);color:var(--accent); }
+.adm-pos-btn.active { border-color:var(--accent);background:var(--accent-dim);color:var(--accent); }
 
-@media (max-width:700px) {
-  .adm-rename-row { flex-direction:column; }
-  .adm-arrow { transform:rotate(90deg); padding-top:0; align-self:center; }
-  .adm-preview-grid { grid-template-columns:repeat(3,1fr); }
+/* home layout drag list */
+.adm-layout-list { display:flex;flex-direction:column;gap:8px; }
+.adm-layout-item {
+  display:flex;align-items:center;gap:12px;
+  background:var(--surface3);border:1px solid var(--border);
+  border-radius:10px;padding:10px 14px;cursor:grab;
+  transition:border-color var(--trans),box-shadow var(--trans);
+  user-select:none;
+}
+.adm-layout-item:hover { border-color:var(--accent); }
+.adm-layout-item.dragging { opacity:.4;cursor:grabbing; }
+.adm-layout-item.drag-over { border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-dim); }
+.adm-drag-handle { color:var(--muted);flex-shrink:0; }
+.adm-layout-label { flex:1;font-size:13.5px;font-weight:500; }
+.adm-layout-tog { position:relative;width:36px;height:20px;flex-shrink:0; }
+.adm-layout-tog input { opacity:0;width:0;height:0; }
+.adm-layout-tog-t { position:absolute;inset:0;background:var(--surface3);border-radius:99px;cursor:pointer;transition:background var(--trans); }
+.adm-layout-tog input:checked + .adm-layout-tog-t { background:var(--accent); }
+.adm-layout-tog-t::after { content:'';position:absolute;width:14px;height:14px;border-radius:50%;background:#fff;top:3px;left:3px;transition:left var(--trans); }
+.adm-layout-tog input:checked + .adm-layout-tog-t::after { left:19px; }
+
+@media(max-width:700px){
+  .adm-rename-row{flex-direction:column;}
+  .adm-arrow{transform:rotate(90deg);padding-top:0;align-self:center;}
+  .adm-preview-grid{grid-template-columns:repeat(3,1fr);}
+  .adm-img-row{flex-direction:column;}
 }
 </style>
 
 <script>
-/* ════════════════════════════════════════════════════════════
+/* ════════════════════════════════════════════════
    Admin panel — all window.* for SPA safety
-   ════════════════════════════════════════════════════════════ */
+   ════════════════════════════════════════════════ */
+var _admAllArtists  = [];
+var _admAllTracks   = [];
+var _admSelArtist   = null;
+var _admSiteSettings = {};
+var _layoutDragSrc  = null;
 
-var _admAllArtists = [];
-var _admAllTracks  = [];
-var _admSelArtist  = null;
-
-/* ── Tab switch ───────────────────────────────────────────── */
+/* ── Tab switch ───────────────────────────────── */
 window.admSwitchTab = function(tab) {
-  document.getElementById('adm-bulk').style.display   = tab==='bulk'   ? '' : 'none';
-  document.getElementById('adm-tracks').style.display = tab==='tracks' ? '' : 'none';
-  document.getElementById('tab-bulk').classList.toggle('active',   tab==='bulk');
-  document.getElementById('tab-tracks').classList.toggle('active', tab==='tracks');
-  if (tab === 'tracks' && !_admAllTracks.length) loadAdmTracks();
+  ['bulk','tracks','settings'].forEach(function(t){
+    document.getElementById('adm-'+t).style.display = t===tab?'':'none';
+    document.getElementById('tab-'+t).classList.toggle('active', t===tab);
+  });
+  if (tab==='tracks'   && !_admAllTracks.length)   loadAdmTracks();
+  if (tab==='settings' && !_admSiteSettings.loaded) loadSiteSettings();
 };
 
-/* ── Lightbox ─────────────────────────────────────────────── */
+/* ── Lightbox ─────────────────────────────────── */
 window.openLightbox = function(src) {
-  var lb  = document.getElementById('adm-lightbox');
-  var img = document.getElementById('adm-lb-img');
-  if (!lb || !img) return;
-  img.src = src;
-  lb.style.display = 'flex';
+  var lb=document.getElementById('adm-lightbox'),img=document.getElementById('adm-lb-img');
+  if(!lb||!img)return; img.src=src; lb.style.display='flex';
 };
 window.closeLightbox = function() {
-  var lb = document.getElementById('adm-lightbox');
-  if (lb) lb.style.display = 'none';
+  var lb=document.getElementById('adm-lightbox'); if(lb) lb.style.display='none';
 };
-document.addEventListener('keydown', function(e) {
-  if (e.key === 'Escape') closeLightbox();
-});
+document.addEventListener('keydown',function(e){ if(e.key==='Escape') closeLightbox(); });
 
-/* ── Load artist list ─────────────────────────────────────── */
+/* ── Load artist chips ────────────────────────── */
 function loadAdmArtists() {
   fetch('/api/admin/artists')
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-      _admAllArtists = data;
-      renderArtistChips(data);
+    .then(function(r){return r.json();})
+    .then(function(data){
+      _admAllArtists=data;
+      var el=document.getElementById('adm-full-artist-list');
+      if(!el)return;
+      el.innerHTML='';
+      data.forEach(function(a){
+        var chip=document.createElement('div');
+        chip.className='adm-artist-chip';
+        chip.textContent=a.artist+' ('+a.count+')';
+        chip.dataset.artist=a.artist;
+        chip.addEventListener('click',function(){
+          document.querySelectorAll('.adm-artist-chip').forEach(function(c){c.classList.remove('active');});
+          chip.classList.add('active');
+          selectAdmArtist(a);
+        });
+        el.appendChild(chip);
+      });
     })
-    .catch(function() {
-      document.getElementById('adm-full-artist-list').innerHTML =
-        '<p style="color:var(--danger);font-size:13px">Failed to load artists.</p>';
+    .catch(function(){
+      var el=document.getElementById('adm-full-artist-list');
+      if(el) el.innerHTML='<p style="color:var(--danger);font-size:13px">Failed to load artists.</p>';
     });
 }
 
-function renderArtistChips(artists) {
-  var el = document.getElementById('adm-full-artist-list');
-  if (!el) return;
-  el.innerHTML = '';
-  if (!artists.length) {
-    el.innerHTML = '<p style="color:var(--muted);font-size:13px">No artists found.</p>';
-    return;
-  }
-  artists.forEach(function(a) {
-    var chip = document.createElement('div');
-    chip.className = 'adm-artist-chip';
-    chip.textContent = a.artist + ' (' + a.count + ')';
-    chip.dataset.artist = a.artist;
-    chip.addEventListener('click', function() {
-      document.querySelectorAll('.adm-artist-chip').forEach(function(c) { c.classList.remove('active'); });
-      chip.classList.add('active');
-      selectAdmArtist(a);
-    });
-    el.appendChild(chip);
-  });
-}
-
-/* ── Select artist → load preview ────────────────────────── */
+/* ── Select artist → load preview ────────────── */
 function selectAdmArtist(a) {
   _admSelArtist = a;
+  var fromChip=document.getElementById('adm-from-chip');
+  if(fromChip) fromChip.textContent=a.artist;
+  var newInp=document.getElementById('new-artist-inp');
+  if(newInp){newInp.value='';newInp.focus();}
+  document.getElementById('adm-rename-form').style.display='';
+  var res=document.getElementById('adm-rename-result');
+  if(res) res.style.display='none';
 
-  /* Show form with "from" filled */
-  var fromChip = document.getElementById('adm-from-chip');
-  if (fromChip) fromChip.textContent = a.artist;
-  var newInp = document.getElementById('new-artist-inp');
-  if (newInp) { newInp.value = ''; newInp.focus(); }
-  document.getElementById('adm-rename-form').style.display = '';
+  /* load preview grid */
+  var pw=document.getElementById('adm-preview-wrap');
+  var grid=document.getElementById('adm-preview-grid');
+  if(pw) pw.style.display='';
+  document.getElementById('adm-preview-artist').textContent=a.artist;
+  document.getElementById('adm-preview-count').textContent='(loading…)';
+  if(grid) grid.innerHTML='<p style="color:var(--muted);font-size:13px;grid-column:1/-1">Loading tracks…</p>';
 
-  /* Reset result banner */
-  var res = document.getElementById('adm-rename-result');
-  if (res) res.style.display = 'none';
+  /* load current artist image */
+  loadArtistImagePreview(a.artist);
 
-  /* Load & show preview */
-  var pw   = document.getElementById('adm-preview-wrap');
-  var grid = document.getElementById('adm-preview-grid');
-  var artLabel = document.getElementById('adm-preview-artist');
-  var cntLabel = document.getElementById('adm-preview-count');
-  if (!pw || !grid) return;
-
-  if (artLabel) artLabel.textContent = a.artist;
-  if (cntLabel) cntLabel.textContent = '— loading…';
-  grid.innerHTML = '<p style="color:var(--muted);font-size:13px;grid-column:1/-1">Loading tracks…</p>';
-  pw.style.display = '';
-
-  fetch('/api/admin/tracks?artist=' + encodeURIComponent(a.artist))
-    .then(function(r) { return r.json(); })
-    .then(function(tracks) {
-      if (cntLabel) cntLabel.textContent = '(' + tracks.length + ' track' + (tracks.length!==1?'s':'') + ')';
-      grid.innerHTML = '';
-      if (!tracks.length) {
-        grid.innerHTML = '<p style="color:var(--muted);font-size:13px;grid-column:1/-1">No tracks found.</p>';
-        return;
-      }
-      tracks.forEach(function(t) {
-        var card = document.createElement('div');
-        card.className = 'adm-prev-card';
-        card.innerHTML =
-          '<div class="adm-prev-thumb" onclick="openLightbox(\'' + esc(t.thumbUrl) + '\')" title="Click to zoom">' +
-            '<img src="' + esc(t.thumbUrl) + '" alt="" loading="lazy" ' +
-                 'onerror="this.style.display=\'none\';this.nextSibling.style.display=\'flex\'">' +
-            '<div class="adm-prev-thumb-ph" style="display:none">' +
-              '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>' +
-            '</div>' +
-          '</div>' +
-          '<div class="adm-prev-name" title="' + esc(t.name) + '">' + esc(t.name) + '</div>';
+  fetch('/api/admin/tracks?artist='+encodeURIComponent(a.artist))
+    .then(function(r){return r.json();})
+    .then(function(tracks){
+      document.getElementById('adm-preview-count').textContent='('+tracks.length+' track'+(tracks.length!==1?'s':'')+')';
+      if(!grid) return;
+      grid.innerHTML='';
+      if(!tracks.length){grid.innerHTML='<p style="color:var(--muted);font-size:13px;grid-column:1/-1">No tracks.</p>';return;}
+      tracks.forEach(function(t){
+        var card=document.createElement('div'); card.className='adm-prev-card';
+        card.innerHTML=
+          '<div class="adm-prev-thumb" onclick="openLightbox(\''+esc(t.thumbUrl)+'\')" title="Click to zoom">'+
+            '<img src="'+esc(t.thumbUrl)+'" alt="" loading="lazy" onerror="this.style.display=\'none\';this.nextSibling.style.display=\'flex\'">'+
+            '<div class="adm-prev-thumb-ph" style="display:none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>'+
+          '</div>'+
+          '<div class="adm-prev-name" title="'+esc(t.name)+'">'+esc(t.name)+'</div>';
         grid.appendChild(card);
       });
     })
-    .catch(function() {
-      grid.innerHTML = '<p style="color:var(--danger);font-size:13px;grid-column:1/-1">Failed to load tracks.</p>';
+    .catch(function(){
+      if(grid) grid.innerHTML='<p style="color:var(--danger);font-size:13px;grid-column:1/-1">Failed to load tracks.</p>';
     });
 }
 
-/* ── Bulk rename ──────────────────────────────────────────── */
+/* ── Artist image upload ──────────────────────── */
+function loadArtistImagePreview(artist) {
+  /* ask /api/artists for current imageUrl */
+  fetch('/api/artists')
+    .then(function(r){return r.json();})
+    .then(function(artists){
+      var a=artists.find(function(x){return x.artist===artist;});
+      var imgEl=document.getElementById('adm-img-preview');
+      var ph=document.getElementById('adm-img-ph');
+      var del=document.getElementById('adm-img-del-btn');
+      if(a && a.imageUrl){
+        if(imgEl){imgEl.src=a.imageUrl;imgEl.style.display='block';}
+        if(ph)    ph.style.display='none';
+        if(del)   del.style.display='';
+      } else {
+        if(imgEl) imgEl.style.display='none';
+        if(ph)    ph.style.display='flex';
+        if(del)   del.style.display='none';
+      }
+    })
+    .catch(function(){});
+}
+
+window.previewArtistImage = function(input) {
+  if(!input.files||!input.files[0]) return;
+  var reader=new FileReader();
+  reader.onload=function(e){
+    var imgEl=document.getElementById('adm-img-preview');
+    var ph=document.getElementById('adm-img-ph');
+    if(imgEl){imgEl.src=e.target.result;imgEl.style.display='block';}
+    if(ph) ph.style.display='none';
+  };
+  reader.readAsDataURL(input.files[0]);
+};
+
+window.uploadArtistImage = function() {
+  if(!_admSelArtist){showToast('Select an artist first','err');return;}
+  var fileInp=document.getElementById('adm-img-file');
+  if(!fileInp||!fileInp.files||!fileInp.files[0]){showToast('Choose an image first','err');return;}
+  var fd=new FormData();
+  fd.append('artist',_admSelArtist.artist);
+  fd.append('image',fileInp.files[0]);
+  var status=document.getElementById('adm-img-status');
+  if(status) status.textContent='Uploading…';
+  fetch('/api/admin/artist-image',{method:'POST',body:fd})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(d.error) throw new Error(d.error);
+      if(status){status.style.color='var(--success)';status.textContent='✓ Image uploaded';}
+      document.getElementById('adm-img-del-btn').style.display='';
+      showToast('Artist image saved!','ok');
+    })
+    .catch(function(e){
+      if(status){status.style.color='var(--danger)';status.textContent='Error: '+e.message;}
+    });
+};
+
+window.deleteArtistImage = function() {
+  if(!_admSelArtist) return;
+  fetch('/api/admin/artist-image',{
+    method:'DELETE',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({artist:_admSelArtist.artist})
+  })
+  .then(function(r){return r.json();})
+  .then(function(){
+    var imgEl=document.getElementById('adm-img-preview');
+    var ph=document.getElementById('adm-img-ph');
+    var del=document.getElementById('adm-img-del-btn');
+    if(imgEl) imgEl.style.display='none';
+    if(ph)    ph.style.display='flex';
+    if(del)   del.style.display='none';
+    showToast('Artist image removed','ok');
+  })
+  .catch(function(){showToast('Failed to remove image','err');});
+};
+
+/* ── Bulk rename ──────────────────────────────── */
 window.doBulkRename = function() {
-  var oldVal = _admSelArtist ? _admSelArtist.artist : '';
-  var newVal = (document.getElementById('new-artist-inp').value || '').trim();
-  var res    = document.getElementById('adm-rename-result');
-  if (!oldVal || !newVal) {
-    res.textContent = 'Select an artist and enter a new name first.';
-    res.className = 'adm-result err'; res.style.display = '';
-    return;
+  var oldVal=_admSelArtist?_admSelArtist.artist:'';
+  var newVal=(document.getElementById('new-artist-inp').value||'').trim();
+  var res=document.getElementById('adm-rename-result');
+  if(!oldVal||!newVal){
+    res.textContent='Select an artist and enter a new name.';
+    res.className='adm-result err';res.style.display='';return;
   }
-  if (oldVal === newVal) {
-    res.textContent = 'Old and new names are the same.';
-    res.className = 'adm-result err'; res.style.display = '';
-    return;
+  if(oldVal===newVal){
+    res.textContent='Old and new names are the same.';
+    res.className='adm-result err';res.style.display='';return;
   }
-  fetch('/api/admin/bulk-rename', {
-    method:  'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body:    JSON.stringify({ old_artist: oldVal, new_artist: newVal })
+  fetch('/api/admin/bulk-rename',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({old_artist:oldVal,new_artist:newVal})
   })
-  .then(function(r) { return r.json(); })
-  .then(function(data) {
-    if (data.error) throw new Error(data.error);
-    res.textContent = '✓ Renamed ' + data.updated + ' track' + (data.updated!==1?'s':'') +
-                      ' from "' + oldVal + '" → "' + newVal + '"';
-    res.className = 'adm-result ok'; res.style.display = '';
-    clearBulkForm();
-    loadAdmArtists();
+  .then(function(r){return r.json();})
+  .then(function(d){
+    if(d.error) throw new Error(d.error);
+    res.textContent='✓ Renamed '+d.updated+' track'+(d.updated!==1?'s':'')+' from "'+oldVal+'" → "'+newVal+'"';
+    res.className='adm-result ok';res.style.display='';
+    clearBulkForm();loadAdmArtists();
   })
-  .catch(function(e) {
-    res.textContent = 'Error: ' + e.message;
-    res.className = 'adm-result err'; res.style.display = '';
+  .catch(function(e){
+    res.textContent='Error: '+e.message;
+    res.className='adm-result err';res.style.display='';
   });
 };
 
 window.clearBulkForm = function() {
-  _admSelArtist = null;
-  document.querySelectorAll('.adm-artist-chip').forEach(function(c) { c.classList.remove('active'); });
-  var ni = document.getElementById('new-artist-inp');        if (ni) ni.value = '';
-  var fw = document.getElementById('adm-rename-form');       if (fw) fw.style.display = 'none';
-  var pw = document.getElementById('adm-preview-wrap');      if (pw) pw.style.display = 'none';
-  var res = document.getElementById('adm-rename-result');    if (res) res.style.display = 'none';
+  _admSelArtist=null;
+  document.querySelectorAll('.adm-artist-chip').forEach(function(c){c.classList.remove('active');});
+  var ni=document.getElementById('new-artist-inp');     if(ni) ni.value='';
+  var fw=document.getElementById('adm-rename-form');    if(fw) fw.style.display='none';
+  var pw=document.getElementById('adm-preview-wrap');   if(pw) pw.style.display='none';
+  var res=document.getElementById('adm-rename-result'); if(res) res.style.display='none';
 };
 
-/* ── Track table ──────────────────────────────────────────── */
+/* ── Edit Tracks ──────────────────────────────── */
 window.loadAdmTracks = function() {
   fetch('/api/admin/tracks')
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-      _admAllTracks = data;
+    .then(function(r){return r.json();})
+    .then(function(data){
+      _admAllTracks=data;
       renderTrackTable(data);
-      var cnt = document.getElementById('adm-track-count');
-      if (cnt) cnt.textContent = data.length + ' tracks';
+      var cnt=document.getElementById('adm-track-count');
+      if(cnt) cnt.textContent=data.length+' tracks';
     })
-    .catch(function() {
-      document.getElementById('adm-track-body').innerHTML =
+    .catch(function(){
+      document.getElementById('adm-track-body').innerHTML=
         '<tr><td colspan="4" style="color:var(--danger);padding:16px">Failed to load tracks.</td></tr>';
     });
 };
 
 window.filterTrackTable = function(val) {
-  var v = val.trim().toLowerCase();
-  var filtered = v
-    ? _admAllTracks.filter(function(t) {
-        return t.name.toLowerCase().includes(v) || t.artist.toLowerCase().includes(v);
-      })
-    : _admAllTracks;
+  var v=val.trim().toLowerCase();
+  var filtered=v?_admAllTracks.filter(function(t){
+    return t.name.toLowerCase().includes(v)||t.artist.toLowerCase().includes(v);
+  }):_admAllTracks;
   renderTrackTable(filtered);
-  var cnt = document.getElementById('adm-track-count');
-  if (cnt) cnt.textContent = filtered.length + ' track' + (filtered.length!==1?'s':'') + (v ? ' (filtered)' : '');
+  var cnt=document.getElementById('adm-track-count');
+  if(cnt) cnt.textContent=filtered.length+' track'+(filtered.length!==1?'s':'')+(v?' (filtered)':'');
 };
 
 function renderTrackTable(tracks) {
-  var tbody = document.getElementById('adm-track-body');
-  if (!tbody) return;
-  if (!tracks.length) {
-    tbody.innerHTML = '<tr><td colspan="4" style="color:var(--muted);padding:16px">No tracks found.</td></tr>';
+  var tbody=document.getElementById('adm-track-body');
+  if(!tbody)return;
+  if(!tracks.length){
+    tbody.innerHTML='<tr><td colspan="4" style="color:var(--muted);padding:16px">No tracks found.</td></tr>';
     return;
   }
-  tbody.innerHTML = '';
-  tracks.forEach(function(t) {
-    var tr = document.createElement('tr');
-    tr.dataset.id = t.id;
-
-    /* Thumbnail cell */
-    var tdThumb = document.createElement('td');
-    if (t.thumbUrl) {
-      var img = document.createElement('img');
-      img.className = 'adm-row-thumb';
-      img.src = t.thumbUrl;
-      img.alt = '';
-      img.loading = 'lazy';
-      img.title = 'Click to expand';
-      img.addEventListener('error', function() {
-        var ph = document.createElement('div');
-        ph.className = 'adm-thumb-ph';
-        ph.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>';
+  tbody.innerHTML='';
+  tracks.forEach(function(t){
+    var tr=document.createElement('tr'); tr.dataset.id=t.id;
+    /* thumb */
+    var tdTh=document.createElement('td');
+    if(t.thumbUrl){
+      var img=document.createElement('img');
+      img.className='adm-row-thumb'; img.src=t.thumbUrl; img.alt=''; img.loading='lazy';
+      img.title='Click to zoom';
+      img.onerror=function(){
+        var ph=document.createElement('div'); ph.className='adm-thumb-ph';
+        ph.innerHTML='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/></svg>';
         img.replaceWith(ph);
-      });
-      img.addEventListener('click', function() { openLightbox(t.thumbUrl); });
-      tdThumb.appendChild(img);
+      };
+      img.addEventListener('click',function(){openLightbox(t.thumbUrl);});
+      tdTh.appendChild(img);
     } else {
-      var ph = document.createElement('div');
-      ph.className = 'adm-thumb-ph';
-      ph.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>';
-      tdThumb.appendChild(ph);
+      var ph=document.createElement('div'); ph.className='adm-thumb-ph';
+      ph.innerHTML='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>';
+      tdTh.appendChild(ph);
     }
-    tr.appendChild(tdThumb);
-
-    /* Name cell */
-    var tdName = document.createElement('td');
-    var nameInp = document.createElement('input');
-    nameInp.className = 'adm-editable';
-    nameInp.dataset.field = 'name';
-    nameInp.value = t.name;
-    nameInp.dataset.orig = t.name;
-    tdName.appendChild(nameInp);
-    tr.appendChild(tdName);
-
-    /* Artist cell */
-    var tdArtist = document.createElement('td');
-    var artistInp = document.createElement('input');
-    artistInp.className = 'adm-editable adm-artist-field';
-    artistInp.dataset.field = 'artist';
-    artistInp.value = t.artist;
-    artistInp.dataset.orig = t.artist;
-    tdArtist.appendChild(artistInp);
-    tr.appendChild(tdArtist);
-
-    /* Save cell */
-    var tdSave = document.createElement('td');
-    var saveBtn = document.createElement('button');
-    saveBtn.className = 'adm-save-btn';
-    saveBtn.textContent = 'Save';
-    saveBtn.addEventListener('click', function() { saveTrackRow(saveBtn); });
-    tdSave.appendChild(saveBtn);
-    tr.appendChild(tdSave);
-
+    tr.appendChild(tdTh);
+    /* name */
+    var tdN=document.createElement('td');
+    var ni=document.createElement('input'); ni.className='adm-editable'; ni.dataset.field='name'; ni.value=t.name; ni.dataset.orig=t.name;
+    tdN.appendChild(ni); tr.appendChild(tdN);
+    /* artist */
+    var tdA=document.createElement('td');
+    var ai=document.createElement('input'); ai.className='adm-editable'; ai.dataset.field='artist'; ai.value=t.artist; ai.dataset.orig=t.artist;
+    tdA.appendChild(ai); tr.appendChild(tdA);
+    /* save */
+    var tdS=document.createElement('td');
+    var sb=document.createElement('button'); sb.className='adm-save-btn'; sb.textContent='Save';
+    sb.addEventListener('click',function(){saveTrackRow(sb);});
+    tdS.appendChild(sb); tr.appendChild(tdS);
     tbody.appendChild(tr);
   });
 }
 
 window.saveTrackRow = function(btn) {
-  var tr        = btn.closest('tr');
-  var id        = tr.dataset.id;
-  var nameInp   = tr.querySelector('[data-field="name"]');
-  var artistInp = tr.querySelector('[data-field="artist"]');
-  var name      = nameInp   ? nameInp.value.trim()   : null;
-  var artist    = artistInp ? artistInp.value.trim()  : null;
+  var tr=btn.closest('tr'); var id=tr.dataset.id;
+  var ni=tr.querySelector('[data-field="name"]'); var ai=tr.querySelector('[data-field="artist"]');
+  var name=ni?ni.value.trim():null; var artist=ai?ai.value.trim():null;
+  var saves=[];
+  if(name!==null   && name!==  (ni.dataset.orig||''))  saves.push(fetch('/api/admin/track/'+id+'/name',  {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name})}));
+  if(artist!==null && artist!==(ai.dataset.orig||'')) saves.push(fetch('/api/admin/track/'+id+'/artist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({artist:artist})}));
+  if(!saves.length){btn.textContent='No change';setTimeout(function(){btn.textContent='Save';},1400);return;}
+  Promise.all(saves).then(function(){
+    btn.className='adm-save-btn saved'; btn.textContent='Saved ✓';
+    if(ni)ni.dataset.orig=name; if(ai)ai.dataset.orig=artist;
+    var cached=_admAllTracks.find(function(t){return String(t.id)===String(id);});
+    if(cached){if(name)cached.name=name;if(artist)cached.artist=artist;}
+    setTimeout(function(){btn.className='adm-save-btn';btn.textContent='Save';},2200);
+  }).catch(function(){showToast('Save failed','err');});
+};
 
-  var saves = [];
-  if (name   !== null && name   !== (nameInp.dataset.orig   || ''))
-    saves.push(fetch('/api/admin/track/'+id+'/name',   {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:   name})}));
-  if (artist !== null && artist !== (artistInp.dataset.orig || ''))
-    saves.push(fetch('/api/admin/track/'+id+'/artist', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({artist: artist})}));
-
-  if (!saves.length) {
-    btn.textContent = 'No change'; setTimeout(function(){ btn.textContent='Save'; }, 1400);
-    return;
-  }
-
-  Promise.all(saves)
-    .then(function() {
-      btn.className = 'adm-save-btn saved'; btn.textContent = 'Saved ✓';
-      if (nameInp)   nameInp.dataset.orig   = name;
-      if (artistInp) artistInp.dataset.orig = artist;
-      /* refresh cache */
-      var cached = _admAllTracks.find(function(t){ return String(t.id)===String(id); });
-      if (cached){ if(name) cached.name=name; if(artist) cached.artist=artist; }
-      setTimeout(function(){ btn.className='adm-save-btn'; btn.textContent='Save'; }, 2200);
+/* ── Site settings ────────────────────────────── */
+function loadSiteSettings() {
+  _admSiteSettings.loaded=true;
+  fetch('/api/site-settings')
+    .then(function(r){return r.json();})
+    .then(function(d){
+      _admSiteSettings=d; _admSiteSettings.loaded=true;
+      /* circle size */
+      var cs=document.getElementById('artist-circle-size');
+      if(cs && d.artist_circle_size) cs.value=d.artist_circle_size;
+      /* label position */
+      var pos=d.artist_label_position||'bottom';
+      document.querySelectorAll('.adm-pos-btn').forEach(function(b){
+        b.classList.toggle('active',b.dataset.pos===pos);
+      });
+      /* home layout */
+      renderHomeLayout(d.home_layout);
     })
-    .catch(function(){ showToast('Save failed','err'); });
+    .catch(function(){});
+}
+
+window.saveGlobalSetting = function(key, value) {
+  var body={}; body[key]=value;
+  fetch('/api/admin/site-settings',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
+  }).then(function(){showToast('Setting saved','ok');}).catch(function(){showToast('Save failed','err');});
+};
+
+window.setLabelPos = function(pos, btn) {
+  document.querySelectorAll('.adm-pos-btn').forEach(function(b){b.classList.remove('active');});
+  btn.classList.add('active');
+  saveGlobalSetting('artist_label_position', pos);
+};
+
+/* ── Home layout drag ─────────────────────────── */
+var _DEFAULT_LAYOUT=[
+  {id:'artists', label:'Artists',              enabled:true},
+  {id:'recent',  label:'Jump Back In',         enabled:true},
+  {id:'top',     label:'Your Top Tracks',      enabled:true},
+  {id:'popular', label:'Popular with Everyone',enabled:true}
+];
+
+function renderHomeLayout(jsonStr) {
+  var list=document.getElementById('home-layout-list');
+  if(!list)return;
+  var items;
+  try { items=JSON.parse(jsonStr||'[]'); } catch(e){ items=_DEFAULT_LAYOUT; }
+  if(!items.length) items=_DEFAULT_LAYOUT;
+  list.innerHTML='';
+  items.forEach(function(sec){
+    var div=document.createElement('div'); div.className='adm-layout-item'; div.dataset.id=sec.id;
+    div.draggable=true;
+    div.innerHTML=
+      '<svg class="adm-drag-handle" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="9" y1="5" x2="9" y2="19"/><line x1="15" y1="5" x2="15" y2="19"/></svg>'+
+      '<span class="adm-layout-label">'+esc(sec.label)+'</span>'+
+      '<label class="adm-layout-tog">'+
+        '<input type="checkbox"'+(sec.enabled?' checked':'')+'>'+
+        '<div class="adm-layout-tog-t"></div>'+
+      '</label>';
+    div.addEventListener('dragstart',function(e){
+      _layoutDragSrc=div; div.classList.add('dragging'); e.dataTransfer.effectAllowed='move';
+    });
+    div.addEventListener('dragend',function(){
+      div.classList.remove('dragging');
+      list.querySelectorAll('.adm-layout-item').forEach(function(el){el.classList.remove('drag-over');});
+    });
+    div.addEventListener('dragover',function(e){
+      e.preventDefault(); if(div!==_layoutDragSrc) div.classList.add('drag-over');
+    });
+    div.addEventListener('dragleave',function(){div.classList.remove('drag-over');});
+    div.addEventListener('drop',function(e){
+      e.preventDefault(); div.classList.remove('drag-over');
+      if(!_layoutDragSrc||_layoutDragSrc===div)return;
+      var nodes=Array.from(list.querySelectorAll('.adm-layout-item'));
+      var si=nodes.indexOf(_layoutDragSrc), di=nodes.indexOf(div);
+      if(si<di) list.insertBefore(_layoutDragSrc,div.nextSibling);
+      else       list.insertBefore(_layoutDragSrc,div);
+    });
+    list.appendChild(div);
+  });
+}
+
+window.saveHomeLayout = function() {
+  var items=Array.from(document.querySelectorAll('#home-layout-list .adm-layout-item')).map(function(el){
+    var orig=_DEFAULT_LAYOUT.find(function(s){return s.id===el.dataset.id;});
+    return {
+      id:      el.dataset.id,
+      label:   orig?orig.label:el.dataset.id,
+      enabled: el.querySelector('input[type="checkbox"]').checked
+    };
+  });
+  var jsonStr=JSON.stringify(items);
+  fetch('/api/admin/site-settings',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({home_layout:jsonStr})
+  })
+  .then(function(){
+    var msg=document.getElementById('layout-save-msg');
+    if(msg){msg.style.display='';setTimeout(function(){msg.style.display='none';},2500);}
+    showToast('Layout saved!','ok');
+  })
+  .catch(function(){showToast('Save failed','err');});
 };
 
 /* Boot */

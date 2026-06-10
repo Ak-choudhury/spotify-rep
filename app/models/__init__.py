@@ -4,5 +4,6 @@ from .playlist import Playlist
 from .playlist_track import PlaylistTrack
 from .listen_event import ListenEvent
 from .artist_order import ArtistOrder
+from .site_setting import SiteSetting
 
 from app.models.video_playlist import VideoPlaylist, VideoPlaylistTrack

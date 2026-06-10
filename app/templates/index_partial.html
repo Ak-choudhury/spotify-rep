@@ -1,15 +1,15 @@
 {% if not search %}
-<!-- ── Stats rows (hidden until data loads) ──────────────────────── -->
-<div id="stats-sections"></div>
-
-<!-- ── Artist filter bar ─────────────────────────────────────────── -->
-<div id="artist-filter-wrap" style="display:none">
+<!-- Placeholders — filled in order by JS after layout+data loads -->
+<div id="home-section-artists" class="home-section" style="display:none">
   <div class="af-bar-hd">
-    <span class="af-bar-label">Browse by artist</span>
+    <span class="af-bar-label">Artists</span>
     <button class="af-clear" onclick="clearArtistFilter()" style="display:none" id="af-clear-btn">✕ Clear filter</button>
   </div>
   <div class="af-bar" id="af-bar"></div>
 </div>
+<div id="home-section-recent"  class="home-section" style="display:none"></div>
+<div id="home-section-top"     class="home-section" style="display:none"></div>
+<div id="home-section-popular" class="home-section" style="display:none"></div>
 {% endif %}
 
 {% if search %}
@@ -141,33 +141,52 @@
 .stat-card-artist { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat-card-cnt { font-size: 10px; color: var(--accent); margin-top: 2px; }
 
-/* ── Artist filter bar ──────────────────────────────────────── */
-#artist-filter-wrap { margin-bottom: 20px; }
-.af-bar-hd { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+/* ── Home sections ──────────────────────────────────────────── */
+.home-section { margin-bottom: 28px; }
+
+/* ── Artist bar ─────────────────────────────────────────────── */
+.af-bar-hd { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .af-bar-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
 .af-clear { background: none; border: none; color: var(--accent); font-size: 12px; cursor: pointer; padding: 0; }
-.af-bar { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.af-bar { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; align-items: flex-start; }
 .af-bar::-webkit-scrollbar { display: none; }
-.af-pill {
+
+/* Artist card — layout is flex-column by default (label bottom/top) */
+.af-card {
   flex-shrink: 0;
-  display: flex; align-items: center; gap: 6px;
-  background: var(--surface2); border: 1px solid var(--border);
-  border-radius: 99px; padding: 5px 12px 5px 6px;
-  font-size: 12px; font-weight: 500; cursor: pointer;
-  transition: border-color var(--trans), background var(--trans), color var(--trans);
-  white-space: nowrap;
+  display: flex; flex-direction: column; align-items: center;
+  gap: 7px; cursor: pointer;
+  transition: transform var(--trans);
+  width: var(--af-size, 96px);   /* set by JS from site settings */
 }
-.af-pill:hover { border-color: var(--accent); color: var(--accent); }
-.af-pill.on { border-color: var(--accent); background: var(--accent-dim); color: var(--accent); }
-.af-pill img {
-  width: 22px; height: 22px; border-radius: 50%;
-  object-fit: cover; flex-shrink: 0;
+.af-card:hover { transform: scale(1.06); }
+.af-card.on .af-circle { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
+
+.af-circle {
+  width: var(--af-size, 96px); height: var(--af-size, 96px);
+  border-radius: 50%; overflow: hidden; flex-shrink: 0;
+  background: var(--surface3);
+  border: 2px solid transparent;
+  transition: border-color var(--trans), box-shadow var(--trans);
 }
-.af-pill-ph {
-  width: 22px; height: 22px; border-radius: 50%;
-  background: var(--surface3); flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center;
+.af-circle img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.af-circle-ph {
+  width: 100%; height: 100%;
+  display: flex; align-items: center; justify-content: center; color: var(--muted);
 }
+.af-name {
+  font-size: 12px; font-weight: 600; text-align: center;
+  line-height: 1.3; width: var(--af-size, 96px);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* label position variants */
+.af-card.pos-top    { flex-direction: column-reverse; }
+.af-card.pos-left   { flex-direction: row; width: auto; gap: 10px; }
+.af-card.pos-right  { flex-direction: row-reverse; width: auto; gap: 10px; }
+.af-card.pos-left  .af-name,
+.af-card.pos-right .af-name { width: 100px; text-align: left; }
+.af-card.pos-none  .af-name { display: none; }
 
 /* lib header */
 .lib-hd {
@@ -404,9 +423,71 @@ if (typeof window._baseAddToQueue === 'function') {
 }
 if (typeof initMarquees === 'function') initMarquees();
 
-/* ── Stats rows ──────────────────────────────────────────────── */
-window._libAllCards = null; /* cache for artist filter */
+/* ── Artist filter + stats: layout-aware loader ──────────────── */
+window._activeArtist = null;
+window._siteSettings = {};
 
+window.filterByArtist = function(artist) {
+  window._activeArtist = artist;
+  document.querySelectorAll('.af-card').forEach(function(c) {
+    c.classList.toggle('on', c.dataset.artist === artist);
+  });
+  var cb = document.getElementById('af-clear-btn');
+  if (cb) cb.style.display = artist ? '' : 'none';
+  var all = document.querySelectorAll('#track-grid .track-card');
+  var shown = 0;
+  all.forEach(function(c) {
+    var show = !artist || c.dataset.artist === artist;
+    c.style.display = show ? '' : 'none';
+    if (show) shown++;
+  });
+  var cnt = document.getElementById('lib-count');
+  if (cnt) cnt.textContent = shown + ' track' + (shown !== 1 ? 's' : '');
+  var title = document.getElementById('lib-title');
+  if (title) title.textContent = artist || 'Library';
+};
+window.clearArtistFilter = function() { window.filterByArtist(null); };
+
+/* Build one artist card */
+window._buildArtistCard = function(a, size, posClass) {
+  var card = document.createElement('div');
+  card.className = 'af-card ' + posClass;
+  card.style.setProperty('--af-size', size + 'px');
+  card.dataset.artist = a.artist;
+
+  /* Circle */
+  var circle = document.createElement('div');
+  circle.className = 'af-circle';
+  circle.style.width = size + 'px'; circle.style.height = size + 'px';
+  var imgSrc = a.imageUrl || a.thumbUrl || '';
+  if (imgSrc) {
+    var img = document.createElement('img');
+    img.src = imgSrc; img.alt = ''; img.loading = 'lazy';
+    img.onerror = function() { this.style.display='none'; ph.style.display='flex'; };
+    circle.appendChild(img);
+  }
+  var ph = document.createElement('div');
+  ph.className = 'af-circle-ph';
+  var phSize = Math.round(size * 0.35);
+  ph.innerHTML = '<svg width="'+phSize+'" height="'+phSize+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="4"/><path d="M6 20v-1a6 6 0 0 1 12 0v1"/></svg>';
+  if (imgSrc) ph.style.display = 'none';
+  circle.appendChild(ph);
+  card.appendChild(circle);
+
+  /* Label */
+  var label = document.createElement('div');
+  label.className = 'af-name';
+  label.textContent = a.artist;
+  card.appendChild(label);
+
+  card.addEventListener('click', function() {
+    if (window._activeArtist === a.artist) window.filterByArtist(null);
+    else                                    window.filterByArtist(a.artist);
+  });
+  return card;
+};
+
+/* Render stats section into a specific section div */
 window._buildStatCard = function(t) {
   var div = document.createElement('div');
   div.className = 'stat-card';
@@ -421,119 +502,89 @@ window._buildStatCard = function(t) {
       (t.count ? '<div class="stat-card-cnt">▶ ' + t.count + 'x</div>' : '') +
     '</div>';
   div.addEventListener('click', function() {
-    /* Add to queue and play */
     addToQueue({ id: t.id, name: t.name, artist: t.artist, audioUrl: t.audioUrl, thumbUrl: t.thumbUrl });
   });
   return div;
 };
 
-window._renderStatsSection = function(containerId, title, emoji, tracks, emptyMsg) {
-  var container = document.getElementById(containerId);
-  if (!container) return;
-  var sec = document.createElement('div');
-  sec.className = 'stats-section';
+window._fillStatSection = function(sectionEl, title, emoji, tracks, emptyMsg) {
+  sectionEl.innerHTML = '';
   if (!tracks || !tracks.length) {
     if (emptyMsg) {
-      sec.innerHTML = '<div class="stats-hd"><h2>' + emoji + ' ' + title + '</h2><span>' + emptyMsg + '</span></div>';
-    } else {
-      return; /* no data, no placeholder — skip */
+      sectionEl.innerHTML = '<div class="stats-hd"><h2>' + emoji + ' ' + title + '</h2><span>' + emptyMsg + '</span></div>';
+      sectionEl.style.display = '';
     }
-  } else {
-    sec.innerHTML = '<div class="stats-hd"><h2>' + emoji + ' ' + title + '</h2></div>';
-    var row = document.createElement('div');
-    row.className = 'stats-row';
-    tracks.forEach(function(t) { row.appendChild(window._buildStatCard(t)); });
-    sec.appendChild(row);
+    return;
   }
-  container.appendChild(sec);
+  sectionEl.innerHTML = '<div class="stats-hd"><h2>' + emoji + ' ' + title + '</h2></div>';
+  var row = document.createElement('div');
+  row.className = 'stats-row';
+  tracks.forEach(function(t) { row.appendChild(window._buildStatCard(t)); });
+  sectionEl.appendChild(row);
+  sectionEl.style.display = '';
 };
 
-(function loadStats() {
-  var sec = document.getElementById('stats-sections');
-  if (!sec) return;
-  sec.innerHTML = '';
-  /* recent */
-  fetch('/api/stats/recent')
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-      window._renderStatsSection('stats-sections', 'Jump Back In', '🕐', data, 'Play some tracks — your history will appear here');
-    })
-    .catch(function(){});
-  /* top */
-  fetch('/api/stats/top')
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-      window._renderStatsSection('stats-sections', 'Your Top Tracks', '⭐', data, null);
-    })
-    .catch(function(){});
-  /* popular */
-  fetch('/api/stats/popular')
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-      window._renderStatsSection('stats-sections', 'Popular with Everyone', '🔥', data, null);
-    })
-    .catch(function(){});
-})();
+/* Master loader: reads layout + settings first, then populates in order */
+(function initHomeSections() {
+  var DEFAULT_LAYOUT = [
+    {id:'artists', label:'Artists',               enabled:true},
+    {id:'recent',  label:'Jump Back In',          enabled:true},
+    {id:'top',     label:'Your Top Tracks',       enabled:true},
+    {id:'popular', label:'Popular with Everyone', enabled:true}
+  ];
 
-/* ── Artist filter bar ───────────────────────────────────────── */
-window._activeArtist = null;
+  /* parallel fetches */
+  var settingsP = fetch('/api/site-settings').then(function(r){return r.json();}).catch(function(){return {};});
+  var artistsP  = fetch('/api/artists').then(function(r){return r.json();}).catch(function(){return [];});
+  var recentP   = fetch('/api/stats/recent').then(function(r){return r.json();}).catch(function(){return [];});
+  var topP      = fetch('/api/stats/top').then(function(r){return r.json();}).catch(function(){return [];});
+  var popularP  = fetch('/api/stats/popular').then(function(r){return r.json();}).catch(function(){return [];});
 
-window.filterByArtist = function(artist) {
-  window._activeArtist = artist;
-  /* Update pill active state */
-  document.querySelectorAll('.af-pill').forEach(function(p) {
-    p.classList.toggle('on', p.dataset.artist === artist);
-  });
-  /* Show/hide clear button */
-  var cb = document.getElementById('af-clear-btn');
-  if (cb) cb.style.display = artist ? '' : 'none';
-  /* Filter cards */
-  var all = document.querySelectorAll('#track-grid .track-card');
-  var shown = 0;
-  all.forEach(function(c) {
-    var show = !artist || c.dataset.artist === artist;
-    c.style.display = show ? '' : 'none';
-    if (show) shown++;
-  });
-  /* Update count */
-  var cnt = document.getElementById('lib-count');
-  if (cnt) cnt.textContent = shown + ' track' + (shown !== 1 ? 's' : '');
-  var title = document.getElementById('lib-title');
-  if (title) title.textContent = artist || 'Library';
-};
+  Promise.all([settingsP, artistsP, recentP, topP, popularP])
+    .then(function(results) {
+      var settings = results[0];
+      var artists  = results[1];
+      var recent   = results[2];
+      var top      = results[3];
+      var popular  = results[4];
 
-window.clearArtistFilter = function() {
-  window.filterByArtist(null);
-};
+      window._siteSettings = settings;
 
-(function loadArtistBar() {
-  var wrap = document.getElementById('artist-filter-wrap');
-  var bar  = document.getElementById('af-bar');
-  if (!wrap || !bar) return;
-  fetch('/api/artists')
-    .then(function(r) { return r.json(); })
-    .then(function(artists) {
-      if (!artists.length) return;
-      bar.innerHTML = '';
-      artists.forEach(function(a) {
-        var pill = document.createElement('div');
-        pill.className = 'af-pill';
-        pill.dataset.artist = a.artist;
-        pill.innerHTML =
-          (a.thumbUrl
-            ? '<img src="' + esc(a.thumbUrl) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">'
-            : '<div class="af-pill-ph"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M6 20v-1a6 6 0 0 1 12 0v1"/></svg></div>') +
-          esc(a.artist);
-        pill.addEventListener('click', function() {
-          if (window._activeArtist === a.artist) {
-            window.filterByArtist(null);
-          } else {
-            window.filterByArtist(a.artist);
-          }
-        });
-        bar.appendChild(pill);
+      /* Parse layout */
+      var layout;
+      try { layout = JSON.parse(settings.home_layout || '[]'); } catch(e) { layout=[]; }
+      if (!layout.length) layout = DEFAULT_LAYOUT;
+
+      var circleSize = parseInt(settings.artist_circle_size || '96', 10);
+      var labelPos   = settings.artist_label_position || 'bottom';
+      var posClass   = 'pos-' + labelPos;
+
+      /* Render each section in layout order */
+      layout.forEach(function(sec) {
+        if (!sec.enabled) return;
+        var el = document.getElementById('home-section-' + sec.id);
+        if (!el) return;
+
+        if (sec.id === 'artists') {
+          if (!artists.length) return;
+          var bar = document.getElementById('af-bar');
+          if (!bar) return;
+          bar.innerHTML = '';
+          artists.forEach(function(a) {
+            bar.appendChild(window._buildArtistCard(a, circleSize, posClass));
+          });
+          el.style.display = '';
+
+        } else if (sec.id === 'recent') {
+          window._fillStatSection(el, sec.label, '🕐', recent, 'Play some tracks — your history will appear here');
+
+        } else if (sec.id === 'top') {
+          window._fillStatSection(el, sec.label, '⭐', top, null);
+
+        } else if (sec.id === 'popular') {
+          window._fillStatSection(el, sec.label, '🔥', popular, null);
+        }
       });
-      wrap.style.display = '';
     })
     .catch(function(){});
 })();

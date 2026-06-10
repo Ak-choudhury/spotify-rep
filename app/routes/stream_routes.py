@@ -1,5 +1,5 @@
 import os
-from flask import Blueprint, send_file
+from flask import Blueprint, send_file, current_app
 
 from flask_login import login_required
 from app.models import Track
@@ -42,3 +42,24 @@ def thumbnail(track_id: int):
         return send_file(track.thumbnail_path, mimetype="image/jpeg")
 
     return "", 404
+
+
+@stream_bp.route("/artist-image/<path:filename>")
+@login_required
+def artist_image(filename):
+    """Serves a custom artist portrait stored in the thumbnails directory."""
+    import re
+    # Sanitise: only allow safe filenames that start with _artist_
+    if not re.match(r'^_artist_[A-Za-z0-9_\-]+\.(jpg|jpeg|png|gif|webp)$', filename):
+        return "", 404
+    thumb_dir = current_app.config.get(
+        "thumbnail_path",
+        os.path.join(os.path.dirname(current_app.root_path), "thumbnails")
+    )
+    filepath = os.path.join(thumb_dir, filename)
+    if not os.path.exists(filepath):
+        return "", 404
+    ext = filename.rsplit(".", 1)[-1].lower()
+    mime = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png",
+            "gif": "image/gif", "webp": "image/webp"}.get(ext, "image/jpeg")
+    return send_file(filepath, mimetype=mime)

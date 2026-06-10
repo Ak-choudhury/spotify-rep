@@ -115,22 +115,24 @@ def get_artists():
         db.session.query(
             Track.artist,
             func.count(Track.id).label("cnt"),
-            ArtistOrder.position
+            ArtistOrder.position,
+            ArtistOrder.image_path
         )
         .outerjoin(ArtistOrder, Track.artist == ArtistOrder.artist)
         .filter(Track.artist.isnot(None), Track.artist != "")
         .group_by(Track.artist)
-        .order_by(ArtistOrder.position.nullslast(), Track.artist)
+        .order_by(db.case((ArtistOrder.position.isnot(None), ArtistOrder.position), else_=9999), Track.artist)
         .all()
     )
     result = []
-    for artist, cnt, pos in rows:
+    for artist, cnt, pos, img_path in rows:
         t = Track.query.filter_by(artist=artist).first()
         result.append({
-            "artist":   artist,
-            "count":    cnt,
-            "position": pos if pos is not None else 9999,
-            "thumbUrl": url_for("stream.thumbnail", track_id=t.id) if t else "",
+            "artist":    artist,
+            "count":     cnt,
+            "position":  pos if pos is not None else 9999,
+            "thumbUrl":  url_for("stream.thumbnail", track_id=t.id) if t else "",
+            "imageUrl":  img_path or "",   # custom artist portrait (overrides thumbUrl in UI)
         })
     return jsonify(result)
 
