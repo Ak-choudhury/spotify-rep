@@ -405,12 +405,18 @@
     }
 
     /* fx */
-    #fx-panel { width: 272px; padding: 16px; }
-    #fx-panel .panel-head { margin: -16px -16px 14px; }
-    .fx-row {
-      display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+    #fx-panel { width: 290px; padding: 16px; max-height: 72vh; overflow-y: auto; }
+    #fx-panel .panel-head { margin: -16px -16px 12px; position: sticky; top: -16px; background: var(--surface); z-index: 1; }
+    .fx-section {
+      font-size: 10px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 1.1px; color: var(--muted);
+      margin: 12px 0 6px; padding-bottom: 5px;
+      border-bottom: 1px solid var(--border);
     }
-    .fx-lbl { font-size: 12px; color: var(--muted); width: 48px; flex-shrink: 0; }
+    .fx-row {
+      display: flex; align-items: center; gap: 10px; margin-bottom: 8px;
+    }
+    .fx-lbl { font-size: 11.5px; color: var(--muted); width: 60px; flex-shrink: 0; }
     .fx-sl {
       flex: 1; height: 3px;
       -webkit-appearance: none; appearance: none;
@@ -424,7 +430,7 @@
     .fx-sl::-moz-range-thumb {
       width: 14px; height: 14px; border-radius: 50%; background: var(--accent); border: none;
     }
-    .fx-val { font-size: 10px; color: var(--muted); width: 36px; text-align: right; flex-shrink: 0; }
+    .fx-val { font-size: 10px; color: var(--muted); width: 40px; text-align: right; flex-shrink: 0; }
 
     /* player queue panel — use pq- prefix to avoid ID collision with playlist_partial */
     #pq-panel { width: 300px; max-height: 400px; display: none; flex-direction: column; }
@@ -561,14 +567,26 @@
     }
     .tog input:checked + .tog-t::after { left: 20px; }
 
-    /* ── Marquee ────────────────────────────────────────────────────── */
+    /* ── Marquee — seamless one-direction loop ──────────────────────── */
     @keyframes mq {
-      0%, 15%   { transform: translateX(0); }
-      85%, 100% { transform: translateX(var(--mq-end, 0px)); }
+      from { transform: translateX(0); }
+      to   { transform: translateX(var(--mq-end, 0px)); }
     }
     .mq { overflow: hidden; white-space: nowrap; }
     .mq-i { display: inline-block; }
-    .mq.go .mq-i { animation: mq 7s linear 2s infinite alternate; }
+    /* duration + --mq-end set per-element in JS so all scroll at same px/s */
+    .mq.go .mq-i { animation: mq linear infinite; }
+
+    /* ── Custom colour picker ────────────────────────────────────────── */
+    .color-pick {
+      width: 22px; height: 22px;
+      border: 2px solid var(--border); border-radius: 50%;
+      padding: 0; cursor: pointer; flex-shrink: 0;
+      -webkit-appearance: none; appearance: none; overflow: hidden;
+    }
+    .color-pick::-webkit-color-swatch-wrapper { padding: 0; }
+    .color-pick::-webkit-color-swatch { border: none; border-radius: 50%; }
+    .color-pick::-moz-color-swatch { border: none; border-radius: 50%; }
 
     /* ── Toast ──────────────────────────────────────────────────────── */
     #toasts {
@@ -610,7 +628,7 @@
 
     /* ── Mobile layout ──────────────────────────────────────────────── */
     @media (max-width: 700px) {
-      :root { --player-h: 152px; }
+      :root { --player-h: 162px; }
 
       #sidebar {
         position: fixed; top: 0; left: 0; bottom: 0;
@@ -622,67 +640,58 @@
       #sb-overlay.on { display: block; }
       #menu-toggle { display: flex; }
 
-      /* Player stacks: [info+controls] → [seek] → [volume] */
+      /* ── Mobile player: 4 rows ──────────────────────────── */
+      /* Row 1: thumbnail + title + artist */
       .p-main {
         order: 1;
         display: flex;
         flex-direction: column;
-        padding: 8px 14px 2px;
-        gap: 3px;
+        padding: 6px 12px 0;
+        gap: 2px;
+        flex: none;
       }
       .p-info {
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: 8px;
+        min-width: 0;
+        width: 100%;
+      }
+      /* Make meta fill remaining width so title isn't squished */
+      .p-info .p-meta {
+        flex: 1;
         min-width: 0;
       }
-      .p-controls { justify-content: center; }
-      .p-right { display: none; }
 
+      /* Row 2: transport controls */
+      .p-controls { justify-content: center; }
+
+      /* Row 3: seek bar */
       .p-seek-row {
         order: 2;
-        padding: 2px 14px 0;
+        padding: 2px 12px 0;
       }
 
-      /* Mobile volume row */
-      .p-vol-mobile {
-        order: 3;
-        display: flex;
+      /* Row 4: sleep + queue + fx + vol — show p-right as bottom row */
+      .p-right {
+        order: 3 !important;
+        display: flex !important;
         align-items: center;
         justify-content: center;
-        gap: 8px;
-        padding: 4px 14px 8px;
+        padding: 2px 8px 6px;
+        gap: 0;
+        min-width: 0;
       }
-      .p-vol-mobile svg { color: var(--muted); flex-shrink: 0; }
-      #vol-slider-m {
-        width: 160px;
-        height: 3px;
-        -webkit-appearance: none;
-        appearance: none;
-        background: var(--surface3);
-        border-radius: 2px;
-        outline: none;
-        cursor: pointer;
-      }
-      #vol-slider-m::-webkit-slider-thumb {
-        -webkit-appearance: none;
-        width: 13px; height: 13px;
-        border-radius: 50%;
-        background: var(--accent);
-      }
-      #vol-slider-m::-moz-range-thumb {
-        width: 13px; height: 13px;
-        border-radius: 50%;
-        background: var(--accent);
-        border: none;
-      }
+      .p-right #vol-slider { width: 72px; }
 
-      #p-thumb { width: 36px; height: 36px; border-radius: 6px; }
-      .ctrl { width: 32px; height: 32px; }
-      #play-btn { width: 36px; height: 36px; }
+      /* hide standalone vol row — p-right now covers it */
+      .p-vol-mobile { display: none !important; }
+
+      #p-thumb { width: 36px; height: 36px; border-radius: 6px; flex-shrink: 0; }
+      .ctrl { width: 30px; height: 30px; }
+      #play-btn { width: 34px; height: 34px; }
 
       .panel { right: 8px; left: 8px; width: auto !important; }
-
       #content { padding: 16px 14px; }
       #topbar { padding: 10px 12px; }
       .search-wrap { max-width: none; }
@@ -790,7 +799,14 @@
           </svg>
         </button>
         {% if current_user %}
-        <span style="font-size:12.5px;color:var(--muted);padding:0 2px;">{{ current_user.username }}</span>
+        <span style="font-size:12.5px;color:var(--muted);padding:0 2px;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ current_user.username }}</span>
+        <a href="/logout" class="icon-btn" title="Log out" style="color:var(--muted)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+        </a>
         {% endif %}
       </div>
     </header>
@@ -900,23 +916,66 @@
 <div id="fx-panel" class="panel">
   <div class="panel-head">
     Audio Effects
-    <button class="btn btn-g" style="font-size:11px;padding:3px 10px;" onclick="resetFx()">Reset</button>
+    <button class="btn btn-g" style="font-size:11px;padding:3px 10px;" onclick="resetFx()">Reset all</button>
+  </div>
+
+  <div class="fx-section">EQ</div>
+  <div class="fx-row">
+    <span class="fx-lbl">Sub Bass</span>
+    <input class="fx-sl" id="fx-subbass" type="range" min="-20" max="20" value="0" step="0.5">
+    <span class="fx-val" id="fv-subbass">0 dB</span>
   </div>
   <div class="fx-row">
     <span class="fx-lbl">Bass</span>
-    <input class="fx-sl" id="fx-bass" type="range" min="-12" max="12" value="0" step="0.5">
+    <input class="fx-sl" id="fx-bass" type="range" min="-20" max="20" value="0" step="0.5">
     <span class="fx-val" id="fv-bass">0 dB</span>
   </div>
   <div class="fx-row">
+    <span class="fx-lbl">Mid</span>
+    <input class="fx-sl" id="fx-mid" type="range" min="-20" max="20" value="0" step="0.5">
+    <span class="fx-val" id="fv-mid">0 dB</span>
+  </div>
+  <div class="fx-row">
+    <span class="fx-lbl">Presence</span>
+    <input class="fx-sl" id="fx-presence" type="range" min="-20" max="20" value="0" step="0.5">
+    <span class="fx-val" id="fv-presence">0 dB</span>
+  </div>
+  <div class="fx-row">
     <span class="fx-lbl">Treble</span>
-    <input class="fx-sl" id="fx-treble" type="range" min="-12" max="12" value="0" step="0.5">
+    <input class="fx-sl" id="fx-treble" type="range" min="-20" max="20" value="0" step="0.5">
     <span class="fx-val" id="fv-treble">0 dB</span>
   </div>
+
+  <div class="fx-section">Space</div>
   <div class="fx-row">
     <span class="fx-lbl">Reverb</span>
     <input class="fx-sl" id="fx-reverb" type="range" min="0" max="1" value="0" step="0.01">
     <span class="fx-val" id="fv-reverb">0%</span>
   </div>
+  <div class="fx-row">
+    <span class="fx-lbl">Echo</span>
+    <input class="fx-sl" id="fx-echo" type="range" min="0" max="1" value="0" step="0.01">
+    <span class="fx-val" id="fv-echo">0%</span>
+  </div>
+  <div class="fx-row">
+    <span class="fx-lbl">Echo time</span>
+    <input class="fx-sl" id="fx-echotime" type="range" min="50" max="800" value="300" step="10">
+    <span class="fx-val" id="fv-echotime">300ms</span>
+  </div>
+
+  <div class="fx-section">Dynamics</div>
+  <div class="fx-row">
+    <span class="fx-lbl">Compress</span>
+    <input class="fx-sl" id="fx-compress" type="range" min="0" max="100" value="0" step="1">
+    <span class="fx-val" id="fv-compress">Off</span>
+  </div>
+  <div class="fx-row">
+    <span class="fx-lbl">Warmth</span>
+    <input class="fx-sl" id="fx-warmth" type="range" min="0" max="1" value="0" step="0.01">
+    <span class="fx-val" id="fv-warmth">0%</span>
+  </div>
+
+  <div class="fx-section">Playback</div>
   <div class="fx-row">
     <span class="fx-lbl">Pan</span>
     <input class="fx-sl" id="fx-pan" type="range" min="-1" max="1" value="0" step="0.05">
@@ -924,7 +983,7 @@
   </div>
   <div class="fx-row" style="margin-bottom:0">
     <span class="fx-lbl">Speed</span>
-    <input class="fx-sl" id="fx-speed" type="range" min="0.5" max="2" value="1" step="0.05">
+    <input class="fx-sl" id="fx-speed" type="range" min="0.25" max="3" value="1" step="0.05">
     <span class="fx-val" id="fv-speed">1×</span>
   </div>
 </div>
@@ -994,6 +1053,8 @@
         <div class="sw" style="background:#fb923c" data-c="#fb923c" onclick="pickAccent(this)"></div>
         <div class="sw" style="background:#f472b6" data-c="#f472b6" onclick="pickAccent(this)"></div>
         <div class="sw" style="background:#facc15" data-c="#facc15" onclick="pickAccent(this)"></div>
+        <input type="color" class="color-pick" id="accent-custom" value="#4f9cf9"
+               oninput="pickAccentCustom(this.value)" title="Custom colour">
       </div>
     </div>
     <div class="set-row">
@@ -1006,6 +1067,8 @@
         <div class="sw" style="background:#080d14" data-bg="#080d14" data-sf="#12181f" onclick="pickBg(this)" title="Deep Sea"></div>
         <div class="sw" style="background:#0f0a0a" data-bg="#0f0a0a" data-sf="#1a1214" onclick="pickBg(this)" title="Ember"></div>
         <div class="sw" style="background:#0a0f0a" data-bg="#0a0f0a" data-sf="#121a12" onclick="pickBg(this)" title="Forest"></div>
+        <input type="color" class="color-pick" id="bg-custom" value="#0a0a0f"
+               oninput="pickBgCustom(this.value)" title="Custom background">
       </div>
     </div>
     <div class="set-row">
@@ -1019,6 +1082,8 @@
         <div class="sw" style="background:#22181a" data-c="#22181a" onclick="pickCard(this)" title="Red"></div>
         <div class="sw" style="background:#181e18" data-c="#181e18" onclick="pickCard(this)" title="Green"></div>
         <div class="sw" style="background:#201c14" data-c="#201c14" onclick="pickCard(this)" title="Gold"></div>
+        <input type="color" class="color-pick" id="card-custom" value="#1c1c22"
+               oninput="pickCardCustom(this.value)" title="Custom card colour">
       </div>
     </div>
     <div class="set-row">
@@ -1040,9 +1105,22 @@
         <div class="set-sub">Scroll long track names</div>
       </div>
       <label class="tog">
-        <input type="checkbox" id="tog-marquee" checked onchange="saveSetting('marquee',this.checked)">
+        <input type="checkbox" id="tog-marquee" checked onchange="saveSetting('marquee',this.checked);initMarquees()">
         <div class="tog-t"></div>
       </label>
+    </div>
+    <div class="set-row">
+      <div>
+        <div class="set-lbl">Marquee speed</div>
+        <div class="set-sub">How fast titles scroll</div>
+      </div>
+      <select class="inp" id="marquee-speed" style="width:90px;margin:0;padding:6px 10px"
+              onchange="saveSetting('marqueeSpeed',+this.value);initMarquees()">
+        <option value="20">Slow</option>
+        <option value="40" selected>Normal</option>
+        <option value="70">Fast</option>
+        <option value="110">Very fast</option>
+      </select>
     </div>
     <div class="set-row">
       <div>
@@ -1079,6 +1157,7 @@ if (!window._qpInit) {
   window.dryGain      = null;
   window.mqObs        = null;
   window.pendingTid   = null;
+  window._userPaused  = true;   /* true = user has not started playback yet */
   /* compatibility aliases used by playlist_partial / offline_partial */
   window.tracks       = [];
   window.currentIndex = 0;
@@ -1187,23 +1266,29 @@ window.saveSetting = function(k, v) {
 };
 window.loadSettings = function() {
   var s = JSON.parse(localStorage.getItem('qp_s') || '{}');
-  if (s.accent)    applyAccent(s.accent, false);
+  if (s.accent) {
+    applyAccent(s.accent, false);
+    var ap = document.getElementById('accent-custom'); if (ap) ap.value = s.accent;
+  }
   if (s.bgTheme) {
     document.documentElement.style.setProperty('--bg',      s.bgTheme.bg);
     document.documentElement.style.setProperty('--surface', s.bgTheme.sf);
     document.querySelectorAll('#bg-swatches .sw').forEach(function(sw) {
       sw.classList.toggle('on', sw.dataset.bg === s.bgTheme.bg);
     });
+    var bp = document.getElementById('bg-custom'); if (bp) bp.value = s.bgTheme.bg;
   }
   if (s.cardColor) {
     document.documentElement.style.setProperty('--surface2', s.cardColor);
     document.querySelectorAll('#card-swatches .sw').forEach(function(sw) {
       sw.classList.toggle('on', sw.dataset.c === s.cardColor);
     });
+    var cp = document.getElementById('card-custom'); if (cp) cp.value = s.cardColor;
   }
-  if (s.crossfade)         { var e = document.getElementById('cf-select');    if (e) e.value = s.crossfade; }
-  if (s.marquee === false) { var e = document.getElementById('tog-marquee'); if (e) e.checked = false; }
-  if (s.gapless)           { var e = document.getElementById('tog-gapless'); if (e) e.checked = true; }
+  if (s.crossfade)         { var e = document.getElementById('cf-select');     if (e) e.value = s.crossfade; }
+  if (s.marqueeSpeed)      { var e = document.getElementById('marquee-speed'); if (e) e.value = s.marqueeSpeed; }
+  if (s.marquee === false) { var e = document.getElementById('tog-marquee');   if (e) e.checked = false; }
+  if (s.gapless)           { var e = document.getElementById('tog-gapless');   if (e) e.checked = true; }
 };
 
 /* ── Accent colour ─────────────────────────────────────────────── */
@@ -1235,6 +1320,24 @@ window.pickCard = function(el) {
   saveSetting('cardColor', el.dataset.c);
   document.querySelectorAll('#card-swatches .sw').forEach(function(s){ s.classList.remove('on'); });
   el.classList.add('on');
+};
+
+/* ── Custom colour pickers ─────────────────────────────────────── */
+window.pickAccentCustom = function(val) {
+  applyAccent(val, true);
+  document.querySelectorAll('#swatches .sw').forEach(function(s){ s.classList.remove('on'); });
+};
+window.pickBgCustom = function(val) {
+  document.documentElement.style.setProperty('--bg', val);
+  /* Keep existing surface tone, just tint the bg */
+  var sf = document.documentElement.style.getPropertyValue('--surface') || '#141418';
+  saveSetting('bgTheme', { bg: val, sf: sf });
+  document.querySelectorAll('#bg-swatches .sw').forEach(function(s){ s.classList.remove('on'); });
+};
+window.pickCardCustom = function(val) {
+  document.documentElement.style.setProperty('--surface2', val);
+  saveSetting('cardColor', val);
+  document.querySelectorAll('#card-swatches .sw').forEach(function(s){ s.classList.remove('on'); });
 };
 
 /* ── SPA nav ───────────────────────────────────────────────────── */
@@ -1324,75 +1427,214 @@ window.showStep = function(n) {
   });
 };
 
-/* ── Web Audio context (lazy) ──────────────────────────────────── */
+/* ── Web Audio context (lazy — created on first FX slider touch) ── */
 window.ensureCtx = function() {
   if (window.audioCtx) return;
   var ctx = new (window.AudioContext || window.webkitAudioContext)();
-  window.audioCtx   = ctx;
-  window.audioSrc   = ctx.createMediaElementSource(aud);
-  window.bassNode   = ctx.createBiquadFilter();
-  window.bassNode.type = 'lowshelf';
-  window.bassNode.frequency.value = 200;
+  window.audioCtx = ctx;
+  window.audioSrc = ctx.createMediaElementSource(aud);
+
+  /* ── 5-band EQ ───────────────────────────────────────────────── */
+  window.subBassNode = ctx.createBiquadFilter();
+  window.subBassNode.type = 'lowshelf';
+  window.subBassNode.frequency.value = 60;
+
+  window.bassNode = ctx.createBiquadFilter();
+  window.bassNode.type = 'peaking';
+  window.bassNode.frequency.value = 250;
+  window.bassNode.Q.value = 0.8;
+
+  window.midNode = ctx.createBiquadFilter();
+  window.midNode.type = 'peaking';
+  window.midNode.frequency.value = 2000;
+  window.midNode.Q.value = 0.9;
+
+  window.presenceNode = ctx.createBiquadFilter();
+  window.presenceNode.type = 'peaking';
+  window.presenceNode.frequency.value = 5000;
+  window.presenceNode.Q.value = 0.9;
+
   window.trebleNode = ctx.createBiquadFilter();
   window.trebleNode.type = 'highshelf';
-  window.trebleNode.frequency.value = 4000;
-  window.panNode    = ctx.createStereoPanner();
-  window.dryGain    = ctx.createGain();
-  window.reverbGain = ctx.createGain();
-  window.reverbGain.gain.value = 0;
-  var buf = ctx.createBuffer(2, ctx.sampleRate * 2, ctx.sampleRate);
+  window.trebleNode.frequency.value = 12000;
+
+  /* ── Stereo panner ───────────────────────────────────────────── */
+  window.panNode = ctx.createStereoPanner();
+
+  /* ── Dynamics compressor ─────────────────────────────────────── */
+  window.compressor = ctx.createDynamicsCompressor();
+  window.compressor.threshold.value = 0;   /* effectively off at 0 */
+  window.compressor.knee.value = 30;
+  window.compressor.ratio.value = 6;
+  window.compressor.attack.value = 0.003;
+  window.compressor.release.value = 0.2;
+
+  /* ── Warmth (gentle tape-saturation via soft WaveShaper) ─────── */
+  window.warmthNode = ctx.createWaveShaper();
+  window.warmthNode.oversample = '4x';
+  window.warmthGain = ctx.createGain();
+  window.warmthGain.gain.value = 0;
+  window.warmthDry  = ctx.createGain();
+  window.warmthDry.gain.value = 1;
+
+  /* ── Reverb (longer tail than before) ───────────────────────── */
+  var revLen = ctx.sampleRate * 3.5;
+  var revBuf = ctx.createBuffer(2, revLen, ctx.sampleRate);
   for (var c = 0; c < 2; c++) {
-    var d = buf.getChannelData(c);
+    var d = revBuf.getChannelData(c);
     for (var i = 0; i < d.length; i++)
-      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 1.8);
   }
   var conv = ctx.createConvolver();
-  conv.buffer = buf;
-  window.audioSrc.connect(window.bassNode).connect(window.trebleNode).connect(window.panNode);
-  window.panNode.connect(window.dryGain);
+  conv.buffer = revBuf;
+  window.reverbGain = ctx.createGain(); window.reverbGain.gain.value = 0;
+
+  /* ── Echo / delay with gentle feedback ──────────────────────── */
+  window.delayNode     = ctx.createDelay(2.0);
+  window.delayNode.delayTime.value = 0.3;
+  window.delayFeedback = ctx.createGain(); window.delayFeedback.gain.value = 0;
+  window.delayGain     = ctx.createGain(); window.delayGain.gain.value = 0;
+
+  /* ── Dry output gain ─────────────────────────────────────────── */
+  window.dryGain = ctx.createGain(); window.dryGain.gain.value = 1;
+
+  /* ── Signal chain ────────────────────────────────────────────── *
+   *  src → subBass → bass → mid → presence → treble
+   *       → pan → compressor
+   *         → dryGain       → destination   (dry)
+   *         → conv          → reverbGain → destination  (reverb)
+   *         → delayNode     → delayGain  → destination  (echo)
+   *         delayNode → delayFeedback → delayNode        (repeat)
+   *         → warmthNode    → warmthGain → destination   (warmth wet)
+   * ─────────────────────────────────────────────────────────────── */
+  window.audioSrc
+    .connect(window.subBassNode)
+    .connect(window.bassNode)
+    .connect(window.midNode)
+    .connect(window.presenceNode)
+    .connect(window.trebleNode)
+    .connect(window.panNode)
+    .connect(window.compressor);
+
+  window.compressor.connect(window.dryGain);
   window.dryGain.connect(ctx.destination);
-  window.panNode.connect(conv);
+
+  window.compressor.connect(conv);
   conv.connect(window.reverbGain);
   window.reverbGain.connect(ctx.destination);
+
+  window.compressor.connect(window.delayNode);
+  window.delayNode.connect(window.delayGain);
+  window.delayGain.connect(ctx.destination);
+  window.delayNode.connect(window.delayFeedback);
+  window.delayFeedback.connect(window.delayNode);  /* feedback loop */
+
+  window.compressor.connect(window.warmthNode);
+  window.warmthNode.connect(window.warmthGain);
+  window.warmthGain.connect(ctx.destination);
 };
 
 /* ── Effects ───────────────────────────────────────────────────── */
 window.resetFx = function() {
-  document.getElementById('fx-bass').value   = 0;
-  document.getElementById('fx-treble').value = 0;
-  document.getElementById('fx-reverb').value = 0;
-  document.getElementById('fx-pan').value    = 0;
-  document.getElementById('fx-speed').value  = 1;
+  var zeros = ['fx-subbass','fx-bass','fx-mid','fx-presence','fx-treble','fx-pan'];
+  zeros.forEach(function(id){ var e=document.getElementById(id); if(e) e.value=0; });
+  var off = ['fx-reverb','fx-echo','fx-warmth'];
+  off.forEach(function(id){ var e=document.getElementById(id); if(e) e.value=0; });
+  var defs = { 'fx-echotime':300, 'fx-compress':0, 'fx-speed':1 };
+  Object.keys(defs).forEach(function(id){ var e=document.getElementById(id); if(e) e.value=defs[id]; });
   applyFx();
 };
+
 window.applyFx = function() {
-  var bass   = +document.getElementById('fx-bass').value;
-  var treble = +document.getElementById('fx-treble').value;
-  var reverb = +document.getElementById('fx-reverb').value;
-  var pan    = +document.getElementById('fx-pan').value;
-  var speed  = +document.getElementById('fx-speed').value;
-  document.getElementById('fv-bass').textContent   = bass + ' dB';
-  document.getElementById('fv-treble').textContent = treble + ' dB';
-  document.getElementById('fv-reverb').textContent = Math.round(reverb * 100) + '%';
-  document.getElementById('fv-pan').textContent    = pan === 0 ? 'C' : (pan > 0 ? 'R' + Math.round(pan*100) : 'L' + Math.round(-pan*100));
-  document.getElementById('fv-speed').textContent  = speed + '×';
+  /* Read all sliders */
+  var g = function(id){ var e=document.getElementById(id); return e ? +e.value : 0; };
+  var subbass  = g('fx-subbass');
+  var bass     = g('fx-bass');
+  var mid      = g('fx-mid');
+  var presence = g('fx-presence');
+  var treble   = g('fx-treble');
+  var reverb   = g('fx-reverb');
+  var echo     = g('fx-echo');
+  var echotime = g('fx-echotime') || 300;
+  var compress = g('fx-compress');
+  var warmth   = g('fx-warmth');
+  var pan      = g('fx-pan');
+  var speed    = g('fx-speed') || 1;
+
+  /* Update labels */
+  var set = function(id,v){ var e=document.getElementById(id); if(e) e.textContent=v; };
+  set('fv-subbass',  subbass  + ' dB');
+  set('fv-bass',     bass     + ' dB');
+  set('fv-mid',      mid      + ' dB');
+  set('fv-presence', presence + ' dB');
+  set('fv-treble',   treble   + ' dB');
+  set('fv-reverb',   Math.round(reverb*100) + '%');
+  set('fv-echo',     Math.round(echo*100)   + '%');
+  set('fv-echotime', echotime + ' ms');
+  set('fv-compress', compress === 0 ? 'Off' : compress + '%');
+  set('fv-warmth',   Math.round(warmth*100) + '%');
+  set('fv-pan',      pan===0 ? 'C' : (pan>0 ? 'R'+Math.round(pan*100) : 'L'+Math.round(-pan*100)));
+  set('fv-speed',    speed + '×');
+
+  /* Playback rate — works without AudioContext */
   aud.playbackRate = speed;
-  if (window.bassNode)    window.bassNode.gain.value   = bass;
-  if (window.trebleNode)  window.trebleNode.gain.value = treble;
-  if (window.panNode)     window.panNode.pan.value     = pan;
-  if (window.reverbGain)  window.reverbGain.gain.value = reverb;
-  if (window.dryGain)     window.dryGain.gain.value    = 1 - reverb * 0.5;
+
+  if (!window.audioCtx) return;
+
+  /* EQ */
+  if (window.subBassNode)  window.subBassNode.gain.value  = subbass;
+  if (window.bassNode)     window.bassNode.gain.value     = bass;
+  if (window.midNode)      window.midNode.gain.value      = mid;
+  if (window.presenceNode) window.presenceNode.gain.value = presence;
+  if (window.trebleNode)   window.trebleNode.gain.value   = treble;
+
+  /* Pan */
+  if (window.panNode) window.panNode.pan.value = pan;
+
+  /* Compressor: 0% = off (threshold 0 dB), 100% = heavy (-50 dB threshold) */
+  if (window.compressor) window.compressor.threshold.value = -(compress * 0.5);
+
+  /* Reverb wet/dry */
+  if (window.reverbGain) window.reverbGain.gain.value = reverb * 0.85;
+  if (window.dryGain)    window.dryGain.gain.value    = Math.max(0.25, 1 - reverb*0.45 - echo*0.25);
+
+  /* Echo */
+  if (window.delayNode)     window.delayNode.delayTime.value      = echotime / 1000;
+  if (window.delayGain)     window.delayGain.gain.value           = echo * 0.65;
+  if (window.delayFeedback) window.delayFeedback.gain.value       = echo * 0.38;
+
+  /* Warmth — generate soft-clip curve based on amount */
+  if (window.warmthNode && window.warmthGain) {
+    var n = 256;
+    var curve = new Float32Array(n);
+    var amt = warmth * 180;                       /* 0 → barely, 1 → heavy saturation */
+    for (var i = 0; i < n; i++) {
+      var x = (i * 2) / n - 1;
+      curve[i] = amt ? (Math.PI + amt) * x / (Math.PI + amt * Math.abs(x)) : x;
+    }
+    window.warmthNode.curve = curve;
+    window.warmthGain.gain.value = warmth * 0.5;
+  }
 };
-['fx-bass','fx-treble','fx-reverb','fx-pan','fx-speed'].forEach(function(id) {
-  document.getElementById(id).addEventListener('input', applyFx);
+
+/* Wire all FX sliders — ensureCtx on first touch so AudioContext is user-gesture-safe */
+['fx-subbass','fx-bass','fx-mid','fx-presence','fx-treble',
+ 'fx-reverb','fx-echo','fx-echotime','fx-compress','fx-warmth',
+ 'fx-pan','fx-speed'].forEach(function(id) {
+  var el = document.getElementById(id);
+  if (el) el.addEventListener('input', function() { ensureCtx(); applyFx(); });
 });
 
 /* ── Player controls ───────────────────────────────────────────── */
 window.togglePlay = function() {
-  ensureCtx();
   if (window.audioCtx && window.audioCtx.state === 'suspended') window.audioCtx.resume();
-  if (aud.paused) aud.play().catch(function(){});
-  else aud.pause();
+  if (aud.paused) {
+    window._userPaused = false;
+    aud.play().catch(function(){});
+  } else {
+    window._userPaused = true;
+    aud.pause();
+  }
 };
 window.toggleShuffle = function() {
   window.shuffled = !window.shuffled;
@@ -1424,8 +1666,8 @@ window.playTrack = function(idOrUrl, name, artist, audioUrlOrThumb, thumbUrl) {
     audioUrl = audioUrlOrThumb || '';
     thumb    = thumbUrl || '';
   }
-  ensureCtx();
   if (window.audioCtx && window.audioCtx.state === 'suspended') window.audioCtx.resume();
+  window._userPaused = false;
   aud.src = audioUrl;
   aud.play().catch(function(){});
   document.getElementById('p-title').textContent  = name   || 'Unknown';
@@ -1434,11 +1676,14 @@ window.playTrack = function(idOrUrl, name, artist, audioUrlOrThumb, thumbUrl) {
   if (thumb) { th.src = thumb; th.style.display = ''; }
   else th.style.display = 'none';
   if ('mediaSession' in navigator) {
+    /* Artwork must be absolute URL or lock-screen won't show it */
+    var artSrc = thumb ? new URL(thumb, location.href).href : '';
     navigator.mediaSession.metadata = new MediaMetadata({
       title:   name   || 'Unknown',
       artist:  artist || '',
-      artwork: thumb ? [{ src: thumb, sizes: '512x512' }] : []
+      artwork: artSrc ? [{ src: artSrc, sizes: '512x512', type: 'image/jpeg' }] : []
     });
+    navigator.mediaSession.playbackState = 'playing';
   }
   if (id !== null) {
     var idx = window.queue.findIndex(function(t) { return t.id == id; });
@@ -1537,6 +1782,16 @@ aud.addEventListener('timeupdate', function() {
   document.getElementById('player-seek').value = (aud.currentTime / aud.duration) * 100;
   document.getElementById('time-cur').textContent = fmt(aud.currentTime);
   document.getElementById('time-tot').textContent = fmt(aud.duration);
+  /* Keep lock-screen scrubber in sync (Android/Chrome Media Session) */
+  if ('mediaSession' in navigator && navigator.mediaSession.setPositionState) {
+    try {
+      navigator.mediaSession.setPositionState({
+        duration:     aud.duration,
+        playbackRate: aud.playbackRate || 1,
+        position:     aud.currentTime
+      });
+    } catch(e) {}
+  }
 });
 aud.addEventListener('ended', function() {
   if (window.repeatMode === 'one') { aud.currentTime = 0; aud.play(); return; }
@@ -1564,24 +1819,38 @@ document.getElementById('vol-slider').addEventListener('input', function() {
 
 /* ── Media Session ─────────────────────────────────────────────── */
 if ('mediaSession' in navigator) {
-  navigator.mediaSession.setActionHandler('play',          function() { aud.play(); });
-  navigator.mediaSession.setActionHandler('pause',         function() { aud.pause(); });
+  navigator.mediaSession.setActionHandler('play',  function() { window._userPaused = false; aud.play().catch(function(){}); });
+  navigator.mediaSession.setActionHandler('pause', function() { window._userPaused = true;  aud.pause(); });
   navigator.mediaSession.setActionHandler('previoustrack', playPrev);
   navigator.mediaSession.setActionHandler('nexttrack',     playNext);
   navigator.mediaSession.setActionHandler('seekto', function(d) {
     if (d.seekTime != null && aud.duration) aud.currentTime = d.seekTime;
   });
+  try {
+    navigator.mediaSession.setActionHandler('seekbackward', function(d) {
+      aud.currentTime = Math.max(0, aud.currentTime - (d.seekOffset || 10));
+    });
+    navigator.mediaSession.setActionHandler('seekforward', function(d) {
+      aud.currentTime = Math.min(aud.duration || 0, aud.currentTime + (d.seekOffset || 10));
+    });
+  } catch(e) {}
 }
 
-/* ── iOS visibilitychange fix ──────────────────────────────────── */
+/* ── iOS visibilitychange / bfcache fix ────────────────────────── */
 document.addEventListener('visibilitychange', function() {
   if (document.visibilityState === 'visible') {
     if (window.audioCtx && window.audioCtx.state === 'suspended') {
       window.audioCtx.resume().then(function() {
-        if (!aud.paused) aud.play().catch(function(){});
+        if (!window._userPaused && aud.paused && aud.src) aud.play().catch(function(){});
       });
+    } else if (!window._userPaused && aud.paused && aud.src) {
+      aud.play().catch(function(){});
     }
   }
+});
+/* iOS bfcache restore — fires when returning via back/forward swipe */
+window.addEventListener('pageshow', function(e) {
+  if (e.persisted && !window._userPaused && aud.src) aud.play().catch(function(){});
 });
 
 /* ── Sleep timer ───────────────────────────────────────────────── */
@@ -1669,28 +1938,68 @@ window.refreshOfflineBadge = function() {
   };
 };
 
-/* ── Marquee via IntersectionObserver ──────────────────────────── */
+/* ── Marquee — seamless one-direction loop at constant px/s ─────── */
 window.initMarquees = function() {
-  if (!getSetting('marquee', true)) return;
-  if (window.mqObs) window.mqObs.disconnect();
+  var enabled = getSetting('marquee', true);
+  var speed   = parseFloat(getSetting('marqueeSpeed', 40)); /* px per second */
+  var GAP     = '          '; /* 10 nbsp gap */
+
+  /* Disconnect old observer and fully reset all elements first */
+  if (window.mqObs) { window.mqObs.disconnect(); window.mqObs = null; }
+  document.querySelectorAll('.mq-i').forEach(function(inner) {
+    if (inner.dataset.orig !== undefined) {
+      inner.textContent = inner.dataset.orig;
+      delete inner.dataset.orig;
+    }
+    inner.style.removeProperty('--mq-end');
+    inner.style.animationDuration = '';
+    var wrap = inner.closest('.mq');
+    if (wrap) wrap.classList.remove('go');
+  });
+
+  if (!enabled) return;
+
   window.mqObs = new IntersectionObserver(function(entries) {
     entries.forEach(function(entry) {
       var wrap  = entry.target;
       var inner = wrap.querySelector('.mq-i');
       if (!inner) return;
+
       if (entry.isIntersecting) {
         requestAnimationFrame(function() {
-          var overflow = inner.scrollWidth - wrap.clientWidth;
-          if (overflow > 4) {
-            inner.style.setProperty('--mq-end', '-' + overflow + 'px');
+          /* Restore original text before measuring */
+          if (inner.dataset.orig !== undefined) {
+            inner.textContent = inner.dataset.orig;
+          }
+          var orig    = inner.textContent;
+          var singleW = inner.scrollWidth;
+          var wrapW   = wrap.clientWidth;
+
+          if (singleW - wrapW > 4) {
+            inner.dataset.orig = orig;
+            /* Duplicate: "title          title" — seamless loop */
+            inner.textContent  = orig + GAP + orig;
+            /* moveBy = singleW + gapWidth = totalScrollWidth - singleW */
+            var moveBy = inner.scrollWidth - singleW;
+            var dur    = (moveBy / speed).toFixed(2);
+            inner.style.setProperty('--mq-end', '-' + moveBy + 'px');
+            inner.style.animationDuration = dur + 's';
             wrap.classList.add('go');
           }
         });
       } else {
+        /* Off-screen: reset so re-entry re-measures cleanly */
         wrap.classList.remove('go');
+        if (inner.dataset.orig !== undefined) {
+          inner.textContent = inner.dataset.orig;
+          inner.style.removeProperty('--mq-end');
+          inner.style.animationDuration = '';
+          delete inner.dataset.orig;
+        }
       }
     });
-  }, { threshold: 0.5 });
+  }, { threshold: 0.1 });
+
   document.querySelectorAll('.mq').forEach(function(el) { window.mqObs.observe(el); });
 };
 

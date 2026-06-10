@@ -127,7 +127,8 @@ self.addEventListener('message', async event => {
   if (type === 'DOWNLOAD_TRACK') {
     try {
       const db = await openDB();
-      const audioRes = await fetch(audioUrl);
+      const audioRes = await fetch(audioUrl, { credentials: 'include' });
+      if (!audioRes.ok) throw new Error('Audio fetch failed: HTTP ' + audioRes.status);
       const total    = parseInt(audioRes.headers.get('Content-Length') || '0');
       const reader   = audioRes.body.getReader();
       const chunks   = [];
@@ -145,7 +146,7 @@ self.addEventListener('message', async event => {
       const audioBlob = new Blob(chunks, { type: 'audio/mpeg' });
       let thumbBlob   = null;
       try {
-        const tr = await fetch(thumbUrl);
+        const tr = await fetch(thumbUrl, { credentials: 'include' });
         if (tr.ok) thumbBlob = await tr.blob();
       } catch(e) {}
 

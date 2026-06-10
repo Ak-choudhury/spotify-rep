@@ -1,12 +1,11 @@
-from flask import Blueprint, render_template, request
-from flask_login import login_required, current_user
-
 from flask import Blueprint, render_template, request, jsonify, url_for
 from flask_login import login_required, current_user
 
 from app.models import Track, Playlist
 from app.models.video_playlist import VideoPlaylist
 from app.services.playlist_service import PlaylistService
+from app.models import PlaylistTrack
+from app.extensions import db
 
 library_bp = Blueprint("library", __name__)
 
@@ -48,6 +47,7 @@ def index():
         "base.html",
         tracks=tracks,
         playlists=playlists,
+        video_playlists=video_playlists,
         search=search
     )
 
@@ -84,6 +84,14 @@ def library_partial():
     PlaylistService.attach_playlist_thumbnails(playlists)
     video_playlists = VideoPlaylist.query.filter_by(user_id=current_user.id).order_by(VideoPlaylist.created.desc()).all()
 
+    if request.headers.get('X-Requested-With') != 'XMLHttpRequest':
+        return render_template(
+            "base.html",
+            tracks=tracks,
+            playlists=playlists,
+            video_playlists=video_playlists,
+            search=search
+        )
     return render_template(
         "index_partial.html",
         video_playlists=video_playlists,
@@ -125,3 +133,61 @@ def api_library():
         }
         for t in tracks
     ])
+
+
+# ── Playlists JSON (for add-to-playlist modal) ─────────────────────
+@library_bp.route("/library/playlists/json")
+@login_required
+def playlists_json():
+    playlists = (
+        Playlist.query
+        .filter_by(user_id=current_user.id)
+        .order_by(Playlist.created.desc())
+        .all()
+    )
+    PlaylistService.attach_playlist_thumbnails(playlists)
+    return jsonify([
+        {
+            "id":   pl.id,
+            "name": pl.name,
+            "thumb_track_id": getattr(pl, 'thumb_track_id', None)
+        }
+        for pl in playlists
+    ])
+
+
+# ── Add single track to playlist (JSON) ───────────────────────────
+@library_bp.route("/library/playlist/<int:playlist_id>/add", methods=["POST"])
+@login_required
+def playlist_add_json(playlist_id):
+    playlist = Playlist.query.filter_by(
+        id=playlist_id, user_id=current_user.id
+    ).first()
+    if not playlist:
+        return jsonify({"error": "Not found"}), 404
+    data = request.get_json(force=True)
+    track_id = data.get('track_id')
+    if track_id and not PlaylistTrack.query.filter_by(
+        playlist_id=playlist_id, track_id=track_id
+    ).first():
+        db.session.add(PlaylistTrack(playlist_id=playlist_id, track_id=track_id))
+        db.session.commit()
+    return jsonify({"ok": True})
+
+
+# ── Create playlist + optionally add track (JSON) ──────────────────
+@library_bp.route("/library/playlist/create", methods=["POST"])
+@login_required
+def playlist_create_json():
+    data = request.get_json(force=True)
+    name = (data.get('name') or '').strip()
+    if not name:
+        return jsonify({"error": "Name required"}), 400
+    playlist = Playlist(name=name, user_id=current_user.id)
+    db.session.add(playlist)
+    db.session.flush()   # get playlist.id before commit
+    track_id = data.get('track_id')
+    if track_id:
+        db.session.add(PlaylistTrack(playlist_id=playlist.id, track_id=track_id))
+    db.session.commit()
+    return jsonify({"ok": True, "id": playlist.id, "name": playlist.name})
