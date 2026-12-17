@@ -12,3 +12,11 @@ class Track(db.Model):
     file_path      = db.Column(db.String(300), nullable=False)
     thumbnail_path = db.Column(db.String(300))
     media_type     = db.Column(db.String(10), nullable=False, default='audio')
+
+    # Read-along: which surah(s) this recording contains, e.g. "67" or "56,67".
+    # Filled automatically from the track name (see app/services/quran_service.py);
+    # an admin can correct it. NULL = not detected yet, "" = not a single surah.
+    surahs         = db.Column(db.String(200), nullable=True)
+    # Optional exact ayah start times (JSON list of [surah, ayah, seconds]).
+    # Without it the reader estimates position from the length of each ayah.
+    ayah_timings   = db.Column(db.Text, nullable=True)

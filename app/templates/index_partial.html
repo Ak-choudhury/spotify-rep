@@ -388,6 +388,7 @@ window.cardPlay = function(card) {
 };
 
 window.downloadTrack = function(btn, trackId) {
+  if (window.IS_GUEST) { showGuestWall('download'); return; }
   if (btn.classList.contains('done') || btn.classList.contains('dling')) return;
   if (!navigator.serviceWorker || !navigator.serviceWorker.controller) {
     showToast('Service Worker not ready — try again shortly', 'err');
@@ -611,8 +612,8 @@ window._fillStatSection = function(sectionEl, title, emoji, tracks, emptyMsg) {
   /* parallel fetches */
   var settingsP = fetch('/api/site-settings').then(function(r){return r.json();}).catch(function(){return {};});
   var artistsP  = fetch('/api/artists').then(function(r){return r.json();}).catch(function(){return [];});
-  var recentP   = fetch('/api/stats/recent').then(function(r){return r.json();}).catch(function(){return [];});
-  var topP      = fetch('/api/stats/top').then(function(r){return r.json();}).catch(function(){return [];});
+  var recentP   = window.IS_GUEST ? Promise.resolve([]) : fetch('/api/stats/recent').then(function(r){return r.ok ? r.json() : [];}).catch(function(){return [];});
+  var topP      = window.IS_GUEST ? Promise.resolve([]) : fetch('/api/stats/top').then(function(r){return r.ok ? r.json() : [];}).catch(function(){return [];});
   var popularP  = fetch('/api/stats/popular').then(function(r){return r.json();}).catch(function(){return [];});
 
   Promise.all([settingsP, artistsP, recentP, topP, popularP])
@@ -663,10 +664,10 @@ window._fillStatSection = function(sectionEl, title, emoji, tracks, emptyMsg) {
           }
           if (typeof initMarquees === 'function') initMarquees();
 
-        } else if (sec.id === 'recent') {
+        } else if (sec.id === 'recent' && !window.IS_GUEST) {
           window._fillStatSection(el, sec.label, '🕐', recent, 'Play some tracks — your history will appear here');
 
-        } else if (sec.id === 'top') {
+        } else if (sec.id === 'top' && !window.IS_GUEST) {
           window._fillStatSection(el, sec.label, '⭐', top, null);
 
         } else if (sec.id === 'popular') {

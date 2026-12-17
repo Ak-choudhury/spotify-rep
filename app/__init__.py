@@ -12,6 +12,8 @@ from app.routes.offline_routes import offline_bp
 from app.routes.video_routes import video_bp
 from app.routes.stats_routes import stats_bp
 from app.routes.admin_routes import admin_bp
+from app.routes.site_routes import site_bp
+from app.routes.quran_routes import quran_bp
 from apscheduler.schedulers.background import BackgroundScheduler
 import atexit
 
@@ -24,6 +26,16 @@ def create_app() -> Flask:
     db.init_app(app)
     login_manager.init_app(app)
     login_manager.login_view = "auth.login"
+
+    @login_manager.unauthorized_handler
+    def _unauthorized():
+        """Guests hitting an account-only feature: JSON 401 for the app's
+        fetch() calls (the page shows a sign-up prompt), redirect otherwise."""
+        from flask import request, jsonify, redirect, url_for
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest" or request.path.startswith("/api/") \
+                or request.method != "GET" or request.accept_mimetypes.best == "application/json":
+            return jsonify({"error": "login_required", "message": "Create a free account to use this"}), 401
+        return redirect(url_for("auth.login", next=request.full_path.rstrip("?")))
 
     @login_manager.user_loader
     def load_user(user_id: str):
@@ -38,6 +50,23 @@ def create_app() -> Flask:
     app.register_blueprint(video_bp)
     app.register_blueprint(stats_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(site_bp)
+    app.register_blueprint(quran_bp)
+
+    # ── Site identity for every template (name, description, legal) ──
+    @app.context_processor
+    def inject_site():
+        from datetime import date
+        from flask_login import current_user
+        c = app.config
+        return dict(
+            site=dict(
+                name=c["SITE_NAME"], tagline=c["SITE_TAGLINE"], description=c["SITE_DESCRIPTION"],
+                url=c["SITE_URL"].rstrip("/"), operator=c["OPERATOR_NAME"], contact_email=c["CONTACT_EMAIL"],
+                legal_updated=c["LEGAL_UPDATED"], year=date.today().year,
+            ),
+            is_guest=not current_user.is_authenticated,
+        )
 
     # ── Context processor: inject playlists into every template ──
     @app.context_processor
@@ -66,6 +95,20 @@ def create_app() -> Flask:
             pass
         return dict(playlists=[], video_playlists=[])
 
+    # ── Add new columns to existing SQLite databases (create_all won't) ──
+    with app.app_context():
+        from sqlalchemy import inspect, text
+        try:
+            db.create_all()
+            cols = {c["name"] for c in inspect(db.engine).get_columns("track")}
+            with db.engine.begin() as conn:
+                if "surahs" not in cols:
+                    conn.execute(text("ALTER TABLE track ADD COLUMN surahs VARCHAR(200)"))
+                if "ayah_timings" not in cols:
+                    conn.execute(text("ALTER TABLE track ADD COLUMN ayah_timings TEXT"))
+        except Exception as e:
+            print("Schema check skipped:", e)
+
     # ── Auto-sync every 5 minutes ──────────────────────────────
     from app.services.music_service import MusicService
 
@@ -86,7 +129,8 @@ def create_app() -> Flask:
     import re
     from flask import request, render_template
     from flask_login import current_user
-    SPA_PAGES = re.compile(r"^/(artists|offline|admin|video/|video/playlist/\d+|playlist/\d+)$")
+    SPA_PAGES = re.compile(r"^/(artists|offline|admin|mushaf|video/|video/playlist/\d+|playlist/\d+)$")
+    GUEST_PAGES = re.compile(r"^/(artists|mushaf|video/)$")
 
     @app.before_request
     def spa_full_page():
@@ -94,7 +138,7 @@ def create_app() -> Flask:
             request.method == "GET"
             and request.headers.get("X-Requested-With") != "XMLHttpRequest"
             and SPA_PAGES.match(request.path)
-            and current_user.is_authenticated
+            and (current_user.is_authenticated or GUEST_PAGES.match(request.path))
         ):
             return render_template("base.html", _active_url=request.full_path.rstrip("?"))
 

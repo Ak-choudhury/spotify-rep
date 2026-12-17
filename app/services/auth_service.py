@@ -48,12 +48,12 @@ class AuthService:
         token = user.generate_confirm_token()
         link  = url_for("auth.confirm_email", token=token, _external=True)
         html  = f"""
-        <div style="font-family:Arial,sans-serif;background:#121212;color:#fff;padding:30px;">
-          <h2 style="color:#1db954;">Confirm your email</h2>
+        <div style="font-family:Arial,sans-serif;background:#0b100e;color:#fff;padding:30px;">
+          <h2 style="color:#1f9d74;">Confirm your email</h2>
           <p>Thanks for registering! Click below to confirm your email address.</p>
           <a href="{link}"
              style="display:inline-block;margin-top:12px;padding:12px 24px;
-                    background:#1db954;color:#000;border-radius:999px;
+                    background:#1f9d74;color:#000;border-radius:999px;
                     text-decoration:none;font-weight:bold;">
             Confirm Email
           </a>
@@ -62,7 +62,7 @@ class AuthService:
           </p>
         </div>
         """
-        AuthService._send_email(user.email, "Confirm your Mini Spotify account", html)
+        AuthService._send_email(user.email, f"Confirm your {current_app.config['SITE_NAME']} account", html)
 
     # ── Login ─────────────────────────────────────────────────
     @staticmethod
@@ -78,12 +78,12 @@ class AuthService:
         token = user.generate_reset_token()
         link  = url_for("auth.reset_password", token=token, _external=True)
         html  = f"""
-        <div style="font-family:Arial,sans-serif;background:#121212;color:#fff;padding:30px;">
-          <h2 style="color:#1db954;">Reset your password</h2>
+        <div style="font-family:Arial,sans-serif;background:#0b100e;color:#fff;padding:30px;">
+          <h2 style="color:#1f9d74;">Reset your password</h2>
           <p>Click below to reset your password. This link expires in <strong>1 hour</strong>.</p>
           <a href="{link}"
              style="display:inline-block;margin-top:12px;padding:12px 24px;
-                    background:#1db954;color:#000;border-radius:999px;
+                    background:#1f9d74;color:#000;border-radius:999px;
                     text-decoration:none;font-weight:bold;">
             Reset Password
           </a>
@@ -92,7 +92,7 @@ class AuthService:
           </p>
         </div>
         """
-        AuthService._send_email(user.email, "Reset your Mini Spotify password", html)
+        AuthService._send_email(user.email, f"Reset your {current_app.config['SITE_NAME']} password", html)
 
     @staticmethod
     def reset_password(token: str, new_password: str) -> bool:

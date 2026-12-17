@@ -39,7 +39,13 @@ def register():
         password = request.form["password"]
         confirm  = request.form["confirm_password"]
 
-        if password != confirm:
+        if not request.form.get("agree"):
+            error = "Please confirm you agree to the Terms and have read the Privacy notice"
+        elif not username or len(username) > 150:
+            error = "Please choose a username (max 150 characters)"
+        elif len(password) < 8:
+            error = "Password must be at least 8 characters"
+        elif password != confirm:
             error = "Passwords do not match"
         elif User.query.filter_by(username=username).first():
             error = "Username already taken"
@@ -98,7 +104,9 @@ def reset_password(token):
     if request.method == "POST":
         password = request.form["password"]
         confirm  = request.form["confirm_password"]
-        if password != confirm:
+        if len(password) < 8:
+            error = "Password must be at least 8 characters"
+        elif password != confirm:
             error = "Passwords do not match"
         else:
             AuthService.reset_password(token, password)
@@ -111,4 +119,4 @@ def reset_password(token):
 @auth_bp.route("/logout")
 def logout():
     logout_user()
-    return redirect(url_for("auth.login"))
+    return redirect("/")

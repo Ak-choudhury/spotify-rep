@@ -1,0 +1,15 @@
+{% extends "legal/_doc.html" %}
+{% block doc %}
+<p>We want {{ site.name }} to be usable by as many people as possible. We aim to meet the Web Content Accessibility Guidelines (WCAG) 2.2 at level AA.</p>
+<h2>What we do</h2>
+<ul>
+  <li>All controls can be reached and used with a keyboard; Space plays and pauses, and the arrow keys seek.</li>
+  <li>Text and controls have strong colour contrast, and text can be resized up to 200% without losing content.</li>
+  <li>The player works with your phone's lock screen and headphone controls.</li>
+  <li>The Arabic text uses a clear Qur'anic font and can be made larger in the reader.</li>
+</ul>
+<h2>Known issues</h2>
+<p>Read-along highlighting is estimated for many recitations and may not match the reciter exactly. Some older recitation titles contain mixed scripts that screen readers may announce awkwardly.</p>
+<h2>Feedback</h2>
+<p>If something doesn't work for you, please email <a href="mailto:{{ site.contact_email }}">{{ site.contact_email }}</a> and we'll do our best to fix it.</p>
+{% endblock %}

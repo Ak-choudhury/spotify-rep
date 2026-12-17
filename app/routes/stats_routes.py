@@ -84,7 +84,6 @@ def top_listens():
 
 # ── Popular globally (all users, top 10 by play count) ────────────
 @stats_bp.route("/api/stats/popular")
-@login_required
 def popular_tracks():
     rows = (
         db.session.query(Track, func.count(ListenEvent.id).label("cnt"))
@@ -109,7 +108,6 @@ def popular_tracks():
 
 # ── Artists list (distinct artists, ordered by ArtistOrder) ───────
 @stats_bp.route("/api/artists")
-@login_required
 def get_artists():
     rows = (
         db.session.query(

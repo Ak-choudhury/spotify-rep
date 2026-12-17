@@ -5,7 +5,7 @@
    ============================================================ */
 
 const SW_VERSION  = 'v2';
-const CACHE_NAME  = 'quran-shell-v3';   /* bump on deploy so old cached JS/HTML is dropped */
+const CACHE_NAME  = 'quran-shell-v4';   /* bump on deploy so old cached JS/HTML is dropped */
 const DB_NAME     = 'quran-offline';
 const DB_VERSION  = 2;   /* keep in step with openQuranDB() in base.html and offline.js */
 const STORE_AUDIO = 'audio';
@@ -16,7 +16,10 @@ const STORE_META  = 'meta';
 const SHELL_URLS = [
   '/static/js/offline.js',
   '/static/img/placeholder.png',
-  '/static/manifest.json',
+  '/manifest.webmanifest',
+  '/static/img/icon.svg',
+  '/static/fonts/inter-var.woff2',
+  '/static/fonts/amiri-quran.woff2',
 ];
 
 /* ── IndexedDB helpers ── */
@@ -44,6 +47,47 @@ function dbGet(db, store, key) {
     const req = tx.objectStore(store).get(key);
     req.onsuccess = e => resolve(e.target.result);
     req.onerror   = e => reject(e.target.error);
+  });
+}
+
+/* ── Downloaded-track index (kept in memory so most requests skip the SW) ── */
+let downloadedIds = null;          /* Set of track id strings, null until loaded */
+let downloadedIdsP = null;
+function loadDownloadedIds() {
+  if (downloadedIds) return Promise.resolve(downloadedIds);
+  if (!downloadedIdsP) {
+    downloadedIdsP = openDB().then(db => new Promise(res => {
+      const req = db.transaction(STORE_AUDIO, 'readonly').objectStore(STORE_AUDIO).getAllKeys();
+      req.onsuccess = e => res(new Set((e.target.result || []).map(String)));
+      req.onerror   = () => res(new Set());
+    })).catch(() => new Set()).then(set => { downloadedIds = set; return set; });
+  }
+  return downloadedIdsP;
+}
+loadDownloadedIds();
+
+/* Serve a stored blob, honouring Range requests so offline tracks can seek */
+function blobResponse(blob, type, range) {
+  const size = blob.size;
+  const m = range && /bytes=(\d*)-(\d*)/.exec(range);
+  if (m && (m[1] || m[2])) {
+    let start = m[1] ? parseInt(m[1], 10) : Math.max(0, size - parseInt(m[2], 10));
+    let end   = (m[1] && m[2]) ? Math.min(parseInt(m[2], 10), size - 1) : size - 1;
+    if (start >= size || start > end) {
+      return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + size } });
+    }
+    return new Response(blob.slice(start, end + 1, type), {
+      status: 206,
+      headers: {
+        'Content-Type': type, 'Accept-Ranges': 'bytes',
+        'Content-Length': String(end - start + 1),
+        'Content-Range': 'bytes ' + start + '-' + end + '/' + size,
+        'X-Served-By': 'ServiceWorker'
+      }
+    });
+  }
+  return new Response(blob, {
+    headers: { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': String(size), 'X-Served-By': 'ServiceWorker' }
   });
 }
 
@@ -80,23 +124,22 @@ self.addEventListener('fetch', event => {
   const isAudio = !!audioMatch;
   const isThumb = !!thumbMatch;
 
-  /* Audio/thumbnail — check IndexedDB first */
+  /* Audio/thumbnail — only intercept tracks that are actually downloaded.
+     Everything else goes straight to the network WITHOUT passing through the
+     service worker: piping every streaming/range request through the SW made
+     normal playback stutter. */
   if (isAudio || isThumb) {
     const trackId = (audioMatch || thumbMatch)[1];
     const store   = isAudio ? STORE_AUDIO : STORE_THUMBS;
+    if (downloadedIds && !downloadedIds.has(trackId)) return;   /* fast path: native network */
 
     event.respondWith(
-      openDB().then(db => dbGet(db, store, trackId)).then(blob => {
-        if (blob) {
-          return new Response(blob, {
-            headers: {
-              'Content-Type': isAudio ? 'audio/mpeg' : 'image/jpeg',
-              'Content-Length': blob.size,
-              'X-Served-By': 'ServiceWorker'
-            }
-          });
-        }
-        return fetch(event.request);
+      loadDownloadedIds().then(ids => {
+        if (!ids.has(trackId)) return fetch(event.request);
+        return openDB().then(db => dbGet(db, store, trackId)).then(blob => {
+          if (!blob) return fetch(event.request);
+          return blobResponse(blob, isAudio ? 'audio/mpeg' : 'image/jpeg', event.request.headers.get('range'));
+        });
       }).catch(() => fetch(event.request))
     );
     return;
@@ -173,6 +216,7 @@ self.addEventListener('message', async event => {
         tx.onerror    = rej;
       });
 
+      if (downloadedIds) downloadedIds.add(String(trackId));
       event.source.postMessage({ type: 'DOWNLOAD_COMPLETE', trackId });
 
     } catch(err) {
@@ -190,6 +234,7 @@ self.addEventListener('message', async event => {
         tx.oncomplete = res;
         tx.onerror    = rej;
       });
+      if (downloadedIds) downloadedIds.delete(String(trackId));
       event.source.postMessage({ type: 'DELETE_COMPLETE', trackId });
     } catch(err) {
       event.source.postMessage({ type: 'DELETE_ERROR', trackId });

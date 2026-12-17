@@ -1,11 +1,7 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GB">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Quran Player</title>
-  <link rel="manifest" href="/static/manifest.json">
-  <meta name="theme-color" content="#0d0d0d">
+  {% include "_meta.html" %}
   <!-- Offline manager must load before any partial that references OfflineManager -->
   <script>
     /* One place that opens the offline database. Version 2 + upgrade handler:
@@ -777,11 +773,21 @@
       .tab-bar { display: none; }
     }
   </style>
+  <!-- Design layer (overrides the inline styles above) -->
+  <link rel="stylesheet" href="/static/css/app.css?v=3">
+  <script src="/static/js/quran.js?v=3" defer></script>
+  <script src="/static/js/reader.js?v=3" defer></script>
+  <script>
+    window.IS_GUEST    = {{ 'true' if is_guest else 'false' }};
+    window.GUEST_TRACK = {{ session.get('guest_track')|tojson if is_guest else 'null' }};
+    window.IS_ADMIN    = {{ 'true' if (current_user.is_authenticated and current_user.is_admin) else 'false' }};
+    window.SITE_NAME   = {{ site.name|tojson }};
+  </script>
 </head>
-<body>
+<body class="{{ 'is-guest' if is_guest else 'is-user' }}">
 
 <!-- Boot ring: shown immediately, hidden by the script at the end of the page once everything has loaded -->
-<div id="boot-ring" role="status" aria-live="polite"><div class="spin"></div><span>Loading Quran Player…</span></div>
+<div id="boot-ring" role="status" aria-live="polite"><div class="spin"></div><img src="/static/img/icon.svg" alt="" width="54" height="54"><span>Loading {{ site.name }}…</span></div>
 
 <div id="sb-overlay"></div>
 <div id="loader"><div class="spin"></div></div>
@@ -791,12 +797,10 @@
 
   <!-- ── Sidebar ──────────────────────────────────────────────────────── -->
   <nav id="sidebar">
-    <div class="sidebar-logo">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
-      </svg>
-      <span>Quran Player</span>
-    </div>
+    <a class="sidebar-logo" href="/" onclick="loadPage('/');return false;" aria-label="{{ site.name }} home">
+      <img src="/static/img/icon.svg" alt="" width="32" height="32">
+      <span>{{ site.name }}</span>
+    </a>
 
     <div class="sidebar-scroll">
       <div class="sidebar-section">Library</div>
@@ -816,6 +820,11 @@
           <path d="M16 3.13a4 4 0 0 1 0 7.75"/><path d="M21 21v-2a4 4 0 0 0-3-3.85"/>
         </svg>
         Artists
+      </button>
+
+      <button class="sidebar-link" data-url="/mushaf" onclick="loadPage('/mushaf')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5C5 4.5 8.5 4.8 12 7c3.5-2.2 7-2.5 10-1.5V19c-3-1-6.5-.7-10 1.5C8.5 18.3 5 18 2 19z"/><path d="M12 7v13.5"/></svg>
+        Mushaf
       </button>
 
       <button class="sidebar-link" data-url="/offline" onclick="loadPage('/offline')" id="offline-link">
@@ -864,6 +873,18 @@
       </button>
       {% endfor %}
       {% endif %}
+
+      {% if is_guest %}
+      <div class="sb-cta">
+        <strong>Listen without limits</strong>
+        <span>Create a free account for unlimited listening, playlists, offline downloads and read-along.</span>
+        <a class="sb-cta-btn" href="/register">Sign up free</a>
+        <a class="sb-cta-link" href="/login">I already have an account</a>
+      </div>
+      {% endif %}
+    </div>
+    <div class="sb-foot">
+      <a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/copyright">Credits</a>
     </div>
   </nav>
 
@@ -885,7 +906,7 @@
         <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
         </svg>
-        <input type="search" id="search-input" placeholder="Search tracks…" oninput="handleSearch(this.value)">
+        <input type="search" id="search-input" placeholder="Search surahs or reciters…" aria-label="Search recitations" oninput="handleSearch(this.value)">
       </div>
 
       <div class="topbar-right">
@@ -895,8 +916,11 @@
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
           </svg>
         </button>
-        {% if current_user %}
-        <span style="font-size:12.5px;color:var(--muted);padding:0 2px;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ current_user.username }}</span>
+        {% if is_guest %}
+        <a href="/login" class="tb-link">Log in</a>
+        <a href="/register" class="tb-cta">Sign up</a>
+        {% else %}
+        <span class="tb-user">{{ current_user.username }}</span>
         <a href="/logout" class="icon-btn" title="Log out" style="color:var(--muted)">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
@@ -916,6 +940,69 @@
   </div>
 </div><!-- #app -->
 
+<!-- ── Read-along / now playing ─────────────────────────────────────── -->
+<section id="reader" aria-label="Now playing and read along" aria-hidden="true">
+  <div class="rd-top">
+    <button class="rd-close" onclick="closeReader()" aria-label="Close">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+    <div class="rd-now">
+      <img id="rd-art" src="/static/img/placeholder.png" alt="">
+      <div class="rd-meta">
+        <div class="rd-title" id="rd-title">Nothing playing</div>
+        <div class="rd-artist" id="rd-artist"></div>
+      </div>
+    </div>
+    <div class="rd-tools">
+      <select id="rd-trans" aria-label="Translation" onchange="Reader.setTranslation(this.value)">
+        <option value="hk">Muhsin Khan &amp; Hilali</option>
+        <option value="si">Saheeh International</option>
+        <option value="off">Arabic only</option>
+      </select>
+      <button class="rd-tool" onclick="Reader.fontStep(-1)" aria-label="Smaller text">A−</button>
+      <button class="rd-tool" onclick="Reader.fontStep(1)" aria-label="Larger text">A+</button>
+    </div>
+  </div>
+  <div class="rd-controls m-only">
+    <button class="ctrl" onclick="playPrev()" aria-label="Previous"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"/><rect x="5" y="4" width="2.5" height="16"/></svg></button>
+    <button class="ctrl rd-play" onclick="togglePlay()" aria-label="Play / pause">
+      <svg class="mi-play" width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+      <svg class="mi-pause" width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+    </button>
+    <button class="ctrl" onclick="playNext()" aria-label="Next"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><rect x="16.5" y="4" width="2.5" height="16"/></svg></button>
+  </div>
+  <div class="rd-sync" id="rd-sync"></div>
+  <div class="rd-body" id="rd-body" dir="rtl"></div>
+  <p class="rd-note">The English is a translation of the meanings of the Qur'an, not the Qur'an itself.</p>
+</section>
+
+<!-- ── Guest sign-up prompt ──────────────────────────────────────────── -->
+<div class="overlay" id="guest-wall" onclick="if(event.target===this)closeOverlay('guest-wall')">
+  <div class="modal gw">
+    <img src="/static/img/icon.svg" alt="" width="52" height="52">
+    <h2 id="gw-title">Keep listening for free</h2>
+    <p id="gw-text">You've used your free recitation. Create a free account to listen without limits — plus playlists, offline listening and read-along.</p>
+    <a class="gw-btn" href="/register">Create free account</a>
+    <a class="gw-link" href="/login">Log in</a>
+    <button class="gw-later" onclick="closeOverlay('guest-wall')">Not now</button>
+  </div>
+</div>
+
+<!-- ── Privacy note (essential cookies only — informational, not a consent wall) ── -->
+<div id="privacy-note" hidden>
+  <span>We only use essential cookies and on-device storage — no ads, no tracking. <a href="/cookies">Details</a></span>
+  <button onclick="dismissPrivacyNote()">OK</button>
+</div>
+
+<!-- ── Mobile bottom navigation ──────────────────────────────────────── -->
+<nav id="mnav" aria-label="Main">
+  <button data-url="/library" onclick="loadPage('/library')"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
+  <button onclick="mnavSearch()"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg><span>Search</span></button>
+  <button data-url="/mushaf" onclick="loadPage('/mushaf')"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5C5 4.5 8.5 4.8 12 7c3.5-2.2 7-2.5 10-1.5V19c-3-1-6.5-.7-10 1.5C8.5 18.3 5 18 2 19z"/><path d="M12 7v13.5"/></svg><span>Mushaf</span></button>
+  <button data-url="/artists" onclick="loadPage('/artists')"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Reciters</span></button>
+  <button onclick="toggleSidebar()"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Library</span></button>
+</nav>
+
 <!-- ── Audio element ──────────────────────────────────────────────── -->
 <audio id="audio" preload="metadata"></audio>
 
@@ -930,14 +1017,18 @@
 
   <!-- main row: info | controls | right -->
   <div class="p-main">
-    <div class="p-info">
-      <img id="p-thumb" src="" alt="">
+    <div class="p-info" onclick="openReader()" role="button" tabindex="0" title="Open now playing &amp; read along">
+      <img id="p-thumb" src="/static/img/placeholder.png" alt="">
       <div class="p-meta">
         <div class="p-title mq" id="p-title-wrap">
           <span class="mq-i" id="p-title">No track selected</span>
         </div>
         <div class="p-artist" id="p-artist">—</div>
       </div>
+      <button class="ctrl m-only m-play" onclick="event.stopPropagation();togglePlay()" aria-label="Play / pause">
+        <svg class="mi-play" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        <svg class="mi-pause" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+      </button>
     </div>
 
     <div class="p-controls">
@@ -970,6 +1061,9 @@
     </div>
 
     <div class="p-right" id="p-right-desktop">
+      <button class="ctrl ctrl-read" title="Read along (Arabic + translation)" onclick="openReader()" aria-label="Read along">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5C5 4.5 8.5 4.8 12 7c3.5-2.2 7-2.5 10-1.5V19c-3-1-6.5-.7-10 1.5C8.5 18.3 5 18 2 19z"/><path d="M12 7v13.5"/></svg>
+      </button>
       <button class="ctrl" title="Sleep timer" onclick="togglePanel('sleep-panel')">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
@@ -1258,6 +1352,17 @@
         <div class="tog-t"></div>
       </label>
     </div>
+    <div class="set-row set-col">
+      <div class="set-lbl">Account &amp; privacy</div>
+      <div class="set-links">
+        {% if is_guest %}
+        <a href="/register">Create a free account</a><a href="/login">Log in</a>
+        {% else %}
+        <a href="/logout">Log out</a><a href="/account/delete" class="danger">Delete my account</a>
+        {% endif %}
+        <a href="/privacy">Privacy</a><a href="/cookies">Cookies</a><a href="/terms">Terms</a><a href="/copyright">Copyright &amp; credits</a><a href="/accessibility">Accessibility</a>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -1494,6 +1599,7 @@ window.loadPage = function(url, replace) {
     .then(function(r) {
       /* Session expired → Flask-Login redirected us to the login page */
       if (r.redirected && /\/login/.test(r.url)) { location.href = r.url; throw new Error('login required'); }
+      if (r.status === 401 && window.IS_GUEST) { showGuestWall('account'); throw new Error('login required'); }
       if (!r.ok) throw new Error('HTTP ' + r.status + ' for ' + url);
       return r.text();
     })
@@ -1520,7 +1626,7 @@ window.loadPage = function(url, replace) {
 /* Normalize URL for sidebar matching: treat '/' same as '/library' */
 window._updateSidebarActive = function(url) {
   var norm = (url === '/' || url === '') ? '/library' : url.split('?')[0];
-  document.querySelectorAll('.sidebar-link[data-url]').forEach(function(l) {
+  document.querySelectorAll('.sidebar-link[data-url], #mnav button[data-url]').forEach(function(l) {
     var linkUrl = l.dataset.url.split('?')[0];
     l.classList.toggle('active', linkUrl === norm);
   });
@@ -1821,6 +1927,13 @@ window.playTrack = function(idOrUrl, name, artist, audioUrlOrThumb, thumbUrl) {
     audioUrl = audioUrlOrThumb || '';
     thumb    = thumbUrl || '';
   }
+  var _sid = id;
+  if (_sid === null) { var _m = /\/stream\/(\d+)/.exec(audioUrl || ''); if (_m) _sid = +_m[1]; }
+  /* Guests get one free recitation, then a sign-up prompt */
+  if (window.IS_GUEST && _sid !== null) {
+    if (window.GUEST_TRACK === null || window.GUEST_TRACK === undefined) window.GUEST_TRACK = _sid;
+    else if (+window.GUEST_TRACK !== +_sid) { showGuestWall('play'); return; }
+  }
   if (window.audioCtx && window.audioCtx.state === 'suspended') window.audioCtx.resume();
   window._userPaused = false;
   aud.src = audioUrl;
@@ -1841,10 +1954,15 @@ window.playTrack = function(idOrUrl, name, artist, audioUrlOrThumb, thumbUrl) {
     navigator.mediaSession.playbackState = 'playing';
   }
   if (id !== null) {
-    var idx = window.queue.findIndex(function(t) { return t.id == id; });
-    if (idx >= 0) window.qIdx = idx;
+    /* Keep qIdx if it already points at this track — the same track can be in
+       the queue twice (library + "Add to queue"), and jumping to the first copy
+       sent playback back to the wrong place. */
+    if (!(window.queue[window.qIdx] && window.queue[window.qIdx].id == id)) {
+      var idx = window.queue.findIndex(function(t) { return t.id == id; });
+      if (idx >= 0) window.qIdx = idx;
+    }
     /* Record listen event (fire-and-forget, no error handling needed) */
-    fetch('/api/listen', {
+    if (!window.IS_GUEST) fetch('/api/listen', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ track_id: id })
@@ -1855,6 +1973,8 @@ window.playTrack = function(idOrUrl, name, artist, audioUrlOrThumb, thumbUrl) {
     el.classList.toggle('playing', id !== null && String(el.dataset.trackId) === String(id));
   });
   setTimeout(initMarquees, 80);
+  window.currentTrack = { id: _sid, name: name || '', artist: artist || '', thumb: thumb };
+  document.dispatchEvent(new CustomEvent('qp:track', { detail: window.currentTrack }));
 };
 
 window.playNext = function() {
@@ -1875,15 +1995,36 @@ window.playPrev = function() {
   playTrack(t.id, t.name, t.artist, t.audioUrl, t.thumbUrl);
 };
 
+/* Build a queue item from the .track-card that contains el (uses its data-* attributes).
+   The old inline onclick embedded JSON with double quotes inside a double-quoted
+   attribute, which broke the handler — so "Add to Queue" silently did nothing. */
+window.cardTrack = function(el) {
+  var c = el.closest('[data-track-id]');
+  return {
+    id:       +c.dataset.trackId,
+    name:     c.dataset.name   || '',
+    artist:   c.dataset.artist || '',
+    audioUrl: c.dataset.audio  || '',
+    thumbUrl: c.dataset.thumb  || ''
+  };
+};
+
 window.addToQueue = function(track) {
-  /* track must be { id, name, artist, audioUrl, thumbUrl } */
-  window.queue.push(track);
-  if (window.qIdx < 0) {
-    window.qIdx = 0;
+  /* track must be { id, name, artist, audioUrl, thumbUrl }.
+     Like Spotify: queued tracks play next (after anything you queued before),
+     not after the 1,700+ library tracks that cardPlay() puts in the queue. */
+  track = Object.assign({}, track, { _added: true });
+  if (window.qIdx < 0 || !window.queue.length) {
+    window.queue.push(track);
+    window.qIdx = window.queue.length - 1;
     playTrack(track.id, track.name, track.artist, track.audioUrl, track.thumbUrl);
+  } else {
+    var pos = window.qIdx + 1;
+    while (pos < window.queue.length && window.queue[pos]._added) pos++;
+    window.queue.splice(pos, 0, track);
   }
   renderQueue();
-  showToast('Added to queue');
+  showToast('Added to queue — plays next');
 };
 /* Store reference so index_partial can restore it after playlist_partial overwrites */
 window._baseAddToQueue = window.addToQueue;
@@ -1899,7 +2040,11 @@ window.renderQueue = function() {
     list.innerHTML = '<p style="padding:16px;color:var(--muted);font-size:13px;text-align:center">Queue is empty</p>';
     return;
   }
-  window.queue.forEach(function(t, i) {
+  /* Only draw the current track and what comes next (a library queue can be
+     1,700+ items; drawing all of them on every track change was slow) */
+  var from = Math.max(0, window.qIdx), to = Math.min(window.queue.length, from + 60);
+  window.queue.slice(from, to).forEach(function(t, j) {
+    var i = from + j;
     var div = document.createElement('div');
     div.className = 'q-item' + (i === window.qIdx ? ' now' : '');
     div.innerHTML =
@@ -1925,6 +2070,12 @@ window.renderQueue = function() {
     });
     list.appendChild(div);
   });
+  if (window.queue.length > to) {
+    var more = document.createElement('p');
+    more.className = 'q-more';
+    more.textContent = '+ ' + (window.queue.length - to) + ' more';
+    list.appendChild(more);
+  }
 };
 
 /* ── Audio events ──────────────────────────────────────────────── */
@@ -2045,6 +2196,7 @@ document.addEventListener('click', function(e) {
 }, true);
 
 window.openAddToPlaylist = function(trackId, triggerEl) {
+  if (window.IS_GUEST) { showGuestWall('playlist'); return; }
   window._plPopTid = trackId;
   var pop  = document.getElementById('pl-pop');
   var list = document.getElementById('pl-pop-list');
@@ -2278,6 +2430,58 @@ window.showToast = function(msg, type) {
   document.getElementById('toasts').appendChild(t);
   setTimeout(function() { t.remove(); }, 3000);
 };
+
+/* ── Guests: one free recitation, then a friendly sign-up prompt ──── */
+window.showGuestWall = function(reason) {
+  var t = document.getElementById('gw-title'), p = document.getElementById('gw-text');
+  var copy = {
+    play:     ['Keep listening for free', "You've used your free recitation. Create a free account to listen without limits — plus playlists, offline listening and read-along."],
+    ended:    ['Enjoyed the recitation?', 'Create a free account to keep listening without limits, build playlists and listen offline.'],
+    playlist: ['Save it to a playlist', 'Playlists are free — just create an account to start building yours.'],
+    download: ['Listen offline', 'Create a free account to save recitations to your device and listen without a connection.'],
+    account:  ['Free with an account', 'Create a free account to use playlists, downloads and your listening history.']
+  }[reason] || null;
+  if (copy && t && p) { t.textContent = copy[0]; p.textContent = copy[1]; }
+  openOverlay('guest-wall');
+};
+aud.addEventListener('ended', function() { if (window.IS_GUEST) showGuestWall('ended'); });
+aud.addEventListener('error', function() {
+  /* server refused a second free track (e.g. cookie changed in another tab) */
+  if (window.IS_GUEST && aud.error && aud.error.code === 4) showGuestWall('play');
+});
+
+/* play/pause state as a body class (drives the mobile + reader buttons) */
+aud.addEventListener('play',  function() { document.body.classList.add('is-playing'); });
+aud.addEventListener('pause', function() { document.body.classList.remove('is-playing'); });
+aud.addEventListener('emptied', function() { document.body.classList.remove('is-playing'); });
+
+/* ── Keyboard shortcuts: Space play/pause, ←/→ seek 10s, Shift+←/→ prev/next ── */
+document.addEventListener('keydown', function(e) {
+  var tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (document.querySelector('.overlay.open')) return;
+  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  else if (e.key === 'ArrowRight' && !document.getElementById('mushaf-root')) {
+    if (e.shiftKey) playNext(); else if (aud.duration) aud.currentTime = Math.min(aud.duration, aud.currentTime + 10);
+  }
+  else if (e.key === 'ArrowLeft' && !document.getElementById('mushaf-root')) {
+    if (e.shiftKey) playPrev(); else aud.currentTime = Math.max(0, aud.currentTime - 10);
+  }
+  else if (e.key === 'Escape' && document.body.classList.contains('reader-open')) closeReader();
+});
+
+/* ── Mobile helpers ───────────────────────────────────────────────── */
+window.mnavSearch = function() {
+  var i = document.getElementById('search-input');
+  if (i) { i.focus(); i.scrollIntoView({ block: 'nearest' }); }
+};
+
+/* ── Informational privacy note (shown once) ──────────────────────── */
+window.dismissPrivacyNote = function() {
+  try { localStorage.setItem('qp_privacy_note', '1'); } catch (e) {}
+  var n = document.getElementById('privacy-note'); if (n) n.hidden = true;
+};
+try { if (!localStorage.getItem('qp_privacy_note')) document.getElementById('privacy-note').hidden = false; } catch (e) {}
 
 /* ── Boot ──────────────────────────────────────────────────────── */
 (function bootRing() {

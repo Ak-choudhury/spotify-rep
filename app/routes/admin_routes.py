@@ -45,7 +45,6 @@ def admin_page():
 
 # ── Public: site settings (read-only for all logged-in users) ─────
 @admin_bp.route("/api/site-settings")
-@login_required
 def site_settings_public():
     rows = SiteSetting.query.all()
     return jsonify({r.key: r.value for r in rows})

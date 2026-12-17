@@ -18,8 +18,10 @@ MIME_MAP = {
 
 
 @video_bp.route("/stream/video/<int:track_id>")
-@login_required
 def stream_video(track_id: int):
+    from app.routes.stream_routes import guest_can_play, guest_limit_response
+    if not guest_can_play(track_id):
+        return guest_limit_response()
     track = Track.query.get_or_404(track_id)
     if track.media_type != 'video':
         abort(400)
@@ -31,7 +33,6 @@ def stream_video(track_id: int):
 
 
 @video_bp.route("/stream/video/thumbnail/<int:track_id>")
-@login_required
 def video_thumbnail(track_id: int):
     track = Track.query.get_or_404(track_id)
     if track.thumbnail_path and os.path.exists(track.thumbnail_path):
@@ -40,14 +41,13 @@ def video_thumbnail(track_id: int):
 
 
 @video_bp.route("/video/")
-@login_required
 def video_library():
     """Video tab (switchTab('video') loads this as an SPA partial).
     This route was missing, so the Video tab showed "Not Found"."""
     videos = Track.query.filter_by(media_type='video').order_by(Track.name).all()
     video_playlists = VideoPlaylist.query.filter_by(
         user_id=current_user.id
-    ).order_by(VideoPlaylist.created.desc()).all()
+    ).order_by(VideoPlaylist.created.desc()).all() if current_user.is_authenticated else []
     return render_template(
         "video_library_partial.html",
         videos=videos,

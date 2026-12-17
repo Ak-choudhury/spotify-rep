@@ -1,115 +1,23 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Login – Mini Spotify</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <style>
-        :root {
-            --accent: #1db954;
-            --accent-hover: #1ed760;
-            --bg: #121212;
-            --card-bg: #1e1e1e;
-            --text-muted: #b3b3b3;
-        }
-        body {
-            margin: 0;
-            background: var(--bg);
-            font-family: Arial, sans-serif;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            min-height: 100vh;
-            color: #fff;
-        }
-        .card {
-            background: var(--card-bg);
-            padding: 32px 28px;
-            border-radius: 14px;
-            width: 340px;
-            box-shadow: 0 10px 40px rgba(0,0,0,0.7);
-        }
-        .logo {
-            font-size: 28px;
-            font-weight: 800;
-            color: var(--accent);
-            margin-bottom: 4px;
-        }
-        h1 { margin: 0 0 4px; font-size: 20px; }
-        p  { margin: 0 0 20px; color: var(--text-muted); font-size: 13px; }
-        label { display: block; margin-top: 14px; font-size: 13px; color: var(--text-muted); }
-        input {
-            width: 100%;
-            padding: 10px 12px;
-            border-radius: 8px;
-            border: 1px solid #333;
-            margin-top: 5px;
-            background: #292929;
-            color: #fff;
-            font-size: 14px;
-            box-sizing: border-box;
-            transition: border-color .2s;
-        }
-        input:focus { outline: none; border-color: var(--accent); }
-        .btn {
-            width: 100%;
-            margin-top: 22px;
-            padding: 11px;
-            border-radius: 999px;
-            border: none;
-            background: var(--accent);
-            color: #000;
-            font-weight: 700;
-            font-size: 15px;
-            cursor: pointer;
-            transition: background .2s;
-        }
-        .btn:hover { background: var(--accent-hover); }
-        .link-row {
-            margin-top: 14px;
-            font-size: 13px;
-            text-align: center;
-            color: var(--text-muted);
-        }
-        .link-row a { color: var(--accent); text-decoration: none; }
-        .link-row a:hover { text-decoration: underline; }
-        .forgot { text-align: right; margin-top: 6px; font-size: 12px; }
-        .forgot a { color: var(--text-muted); text-decoration: none; }
-        .forgot a:hover { color: var(--accent); }
-        .error   { margin-top: 10px; font-size: 13px; color: #ff4b4b; background:#2a1111; padding:8px 12px; border-radius:6px; }
-        .message { margin-top: 10px; font-size: 13px; color: var(--accent); background:#0f2a1a; padding:8px 12px; border-radius:6px; }
-        hr { border-color:#2a2a2a; margin: 20px 0 16px; }
-    </style>
-</head>
-<body>
-<div class="card">
-    <div class="logo">♫</div>
-    <h1>Welcome back</h1>
-    <p>Sign in to Mini Spotify</p>
-
-    {% if error %}   <div class="error">{{ error }}</div>   {% endif %}
-    {% if message %} <div class="message">{{ message }}</div> {% endif %}
-
-    <form method="post">
-        <label>Email address
-            <input type="email" name="email" required autocomplete="email" placeholder="you@example.com">
-        </label>
-
-        <label>Password
-            <input type="password" name="password" required autocomplete="current-password" placeholder="••••••••">
-        </label>
-
-        <div class="forgot">
-            <a href="{{ url_for('auth.forgot_password') }}">Forgot password?</a>
-        </div>
-
-        <button class="btn" type="submit">Log in</button>
-    </form>
-
-    <hr>
-    <div class="link-row">
-        Don't have an account? <a href="{{ url_for('auth.register') }}">Sign up</a>
-    </div>
+{% extends "_public_layout.html" %}
+{% set page_title = "Log in" %}
+{% block body_class %}auth{% endblock %}
+{% block main %}
+<div class="auth-card">
+  <h1>Welcome back</h1>
+  <p class="sub">Log in to your {{ site.name }} account to continue listening.</p>
+  {% if error %}<div class="alert err" role="alert">{{ error }}</div>{% endif %}
+  {% if message %}<div class="alert ok" role="status">{{ message }}</div>{% endif %}
+  <form method="post" novalidate>
+    <label>Email address
+      <input type="email" name="email" required autocomplete="email" placeholder="you@example.com" autofocus>
+    </label>
+    <label>Password
+      <input type="password" name="password" required autocomplete="current-password" placeholder="Your password">
+    </label>
+    <div class="row-end"><a href="{{ url_for('auth.forgot_password') }}">Forgot password?</a></div>
+    <button class="btn-primary" type="submit">Log in</button>
+  </form>
+  <p class="switch">New here? <a href="{{ url_for('auth.register') }}">Create a free account</a></p>
+  <p class="switch"><a href="/">Continue without an account →</a></p>
 </div>
-</body>
-</html>
+{% endblock %}

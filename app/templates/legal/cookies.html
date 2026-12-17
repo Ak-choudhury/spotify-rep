@@ -1,0 +1,20 @@
+{% extends "legal/_doc.html" %}
+{% block doc %}
+<p>{{ site.name }} only uses cookies and device storage that are <strong>strictly necessary</strong> for the site to work or that you ask for yourself (such as saving a recitation offline). We do not use advertising, analytics or tracking cookies, so under the UK Privacy and Electronic Communications Regulations (PECR) we do not need to ask for consent — but we want you to know exactly what is stored.</p>
+
+<h2>Cookies</h2>
+<table>
+  <tr><th>Name</th><th>Set by</th><th>Purpose</th><th>Duration</th></tr>
+  <tr><td><code>session</code></td><td>{{ site.name }}</td><td>Keeps you logged in; for guests, remembers your one free recitation. Signed so it can't be tampered with.</td><td>Until you log out or close the browser</td></tr>
+  <tr><td><code>__cf_bm</code>, <code>cf_clearance</code></td><td>Cloudflare</td><td>Protects the site from bots and attacks. Contains no information about who you are.</td><td>Up to 30 minutes (<code>__cf_bm</code>); up to 1 year if you complete a security check</td></tr>
+</table>
+
+<h2>Storage in your browser</h2>
+<table>
+  <tr><th>What</th><th>Purpose</th></tr>
+  <tr><td>Local storage (keys starting <code>qp_</code>, <code>sec_col_</code> and similar)</td><td>Your preferences: colours, layout, audio effects, collapsed sections, notice dismissed</td></tr>
+  <tr><td>IndexedDB database <code>quran-offline</code></td><td>Recitations and artwork you chose to save for offline listening</td></tr>
+  <tr><td>Service worker and cache <code>quran-shell-*</code></td><td>Lets the app open quickly and work offline</td></tr>
+</table>
+<p>None of this is sent to us. You can remove it at any time: use "Clear all" on the Downloaded page, or clear this site's data in your browser settings.</p>
+{% endblock %}

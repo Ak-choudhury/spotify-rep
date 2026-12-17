@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  {% include "_meta.html" %}
+  <link rel="stylesheet" href="/static/css/public.css?v=1">
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <header class="pub-hd">
+    <a class="pub-brand" href="/">
+      <img src="/static/img/icon.svg" alt="" width="30" height="30">
+      <span>{{ site.name }}</span>
+    </a>
+    <nav class="pub-nav">
+      <a href="/">Listen</a>
+      {% if current_user.is_authenticated %}
+      <a href="/logout">Log out</a>
+      {% else %}
+      <a href="{{ url_for('auth.login') }}">Log in</a>
+      <a class="pub-cta" href="{{ url_for('auth.register') }}">Sign up free</a>
+      {% endif %}
+    </nav>
+  </header>
+
+  <main class="pub-main">
+    {% block main %}{% endblock %}
+  </main>
+
+  {% include "_footer.html" %}
+</body>
+</html>

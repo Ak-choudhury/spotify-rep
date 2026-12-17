@@ -1,0 +1,16 @@
+{% extends "_public_layout.html" %}
+{% block body_class %}auth{% endblock %}
+{% block main %}
+<div class="auth-card">
+  <h1>Delete your account</h1>
+  <p class="sub">This permanently deletes your account, playlists and listening history. Downloads saved on your devices stay there until you clear them in the app or your browser. This can't be undone.</p>
+  {% if error %}<div class="alert err" role="alert">{{ error }}</div>{% endif %}
+  <form method="post">
+    <label>Enter your password to confirm
+      <input type="password" name="password" required autocomplete="current-password">
+    </label>
+    <button class="btn-danger" type="submit">Permanently delete my account</button>
+  </form>
+  <p class="switch"><a href="/">← Cancel</a></p>
+</div>
+{% endblock %}

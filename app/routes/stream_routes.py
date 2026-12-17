@@ -1,18 +1,37 @@
 import os
-from flask import Blueprint, send_file, current_app
+from flask import Blueprint, send_file, current_app, session, jsonify
 
-from flask_login import login_required
+from flask_login import login_required, current_user
 from app.models import Track
 
 stream_bp = Blueprint("stream", __name__)
 
 
+def guest_can_play(track_id: int) -> bool:
+    """Visitors without an account may listen to ONE recitation (audio or video).
+    The first one they start is remembered in their signed session cookie."""
+    if current_user.is_authenticated:
+        return True
+    allowed = session.get("guest_track")
+    if allowed is None:
+        session["guest_track"] = track_id
+        session.permanent = False
+        return True
+    return allowed == track_id
+
+
+def guest_limit_response():
+    return jsonify({"error": "guest_limit",
+                    "message": "Create a free account to keep listening"}), 401
+
+
 @stream_bp.route("/stream/<int:track_id>")
-@login_required
 def stream(track_id: int):
     """
     Streams an MP3 file directly from disk.
     """
+    if not guest_can_play(track_id):
+        return guest_limit_response()
 
     track = Track.query.get(track_id)
 
@@ -26,7 +45,6 @@ def stream(track_id: int):
 
 
 @stream_bp.route("/thumbnail/<int:track_id>")
-@login_required
 def thumbnail(track_id: int):
     """
     Serves extracted album art if it exists.
@@ -50,7 +68,6 @@ def thumbnail(track_id: int):
 
 
 @stream_bp.route("/artist-image/<path:filename>")
-@login_required
 def artist_image(filename):
     """Serves a custom artist portrait stored in the thumbnails directory."""
     import re

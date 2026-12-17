@@ -1,0 +1,81 @@
+"""Mushaf page and read-along data for recordings."""
+import json
+
+from flask import Blueprint, render_template, jsonify, request
+from flask_login import current_user
+
+from app.extensions import db
+from app.models import Track
+from app.services.quran_service import detect_surahs
+from app.routes.admin_routes import admin_required
+
+quran_bp = Blueprint("quran", __name__)
+
+
+@quran_bp.route("/mushaf")
+def mushaf_page():
+    """On-screen mushaf (SPA partial; full loads go through the app shell)."""
+    return render_template("mushaf_partial.html",
+                           page=request.args.get("page", 1, type=int),
+                           surah=request.args.get("surah", type=int))
+
+
+def _track_surahs(track):
+    """Saved surahs for a track, detecting (and saving) them on first use."""
+    if track.surahs is None:
+        found = detect_surahs(track.name) if track.media_type != "video" else []
+        track.surahs = ",".join(str(n) for n in found)
+        db.session.commit()
+    return [int(x) for x in track.surahs.split(",") if x.strip().isdigit()]
+
+
+@quran_bp.route("/api/quran/track/<int:track_id>")
+def track_reading(track_id):
+    """Which surah(s) a recording contains and any known ayah timings."""
+    track = Track.query.get_or_404(track_id)
+    try:
+        timings = json.loads(track.ayah_timings) if track.ayah_timings else []
+    except ValueError:
+        timings = []
+    return jsonify({
+        "id": track.id, "name": track.name, "artist": track.artist,
+        "surahs": _track_surahs(track),
+        "timings": timings,                       # [[surah, ayah, seconds], ...]
+        "can_edit": bool(getattr(current_user, "is_admin", False)),
+    })
+
+
+@quran_bp.route("/api/admin/track/<int:track_id>/surahs", methods=["POST"])
+@admin_required
+def set_track_surahs(track_id):
+    track = Track.query.get_or_404(track_id)
+    raw = (request.get_json(force=True) or {}).get("surahs", "")
+    nums = [int(x) for x in str(raw).replace(" ", ",").split(",") if x.strip().isdigit() and 1 <= int(x) <= 114]
+    track.surahs = ",".join(map(str, nums))
+    track.ayah_timings = None          # old timings belong to the old surah list
+    db.session.commit()
+    return jsonify({"ok": True, "surahs": nums})
+
+
+@quran_bp.route("/api/admin/track/<int:track_id>/anchor", methods=["POST", "DELETE"])
+@admin_required
+def track_anchor(track_id):
+    """Admin taps an ayah while it is being recited -> saves an exact sync point
+    for everyone. DELETE clears all sync points for the track."""
+    track = Track.query.get_or_404(track_id)
+    if request.method == "DELETE":
+        track.ayah_timings = None
+        db.session.commit()
+        return jsonify({"ok": True, "timings": []})
+    d = request.get_json(force=True) or {}
+    try:
+        s, a, t = int(d["surah"]), int(d["ayah"]), round(float(d["t"]), 2)
+    except (KeyError, TypeError, ValueError):
+        return jsonify({"error": "surah, ayah and t required"}), 400
+    timings = json.loads(track.ayah_timings) if track.ayah_timings else []
+    timings = [x for x in timings if not (x[0] == s and x[1] == a) and abs(x[2] - t) > 0.5]
+    timings.append([s, a, t])
+    timings.sort(key=lambda x: x[2])
+    track.ayah_timings = json.dumps(timings)
+    db.session.commit()
+    return jsonify({"ok": True, "timings": timings})

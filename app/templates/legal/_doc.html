@@ -1,0 +1,9 @@
+{% extends "_public_layout.html" %}
+{% block body_class %}doc{% endblock %}
+{% block main %}
+<article class="doc-page">
+  <h1>{{ page_title }}</h1>
+  <p class="updated">Last updated: {{ site.legal_updated }}</p>
+  {% block doc %}{% endblock %}
+</article>
+{% endblock %}

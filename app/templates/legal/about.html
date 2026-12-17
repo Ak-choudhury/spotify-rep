@@ -1,0 +1,24 @@
+{% extends "legal/_doc.html" %}
+{% set page_description = site.description %}
+{% block doc %}
+<p class="lead"><strong>{{ site.name }}</strong> is a free, ad-free place to listen to the Qur'an. It brings together recitations from well-known reciters — full surahs, Taraweeh and Qiyam prayers, and individual recitations — in one calm, distraction-free player that works on your phone, tablet and computer.</p>
+
+<h2>Who it's for</h2>
+<p>Anyone who wants to listen to the Qur'an regularly: while studying or memorising, during the commute, before sleep, or simply to have it playing at home. You can listen without an account to try it; a free account unlocks everything.</p>
+
+<h2>What you can do</h2>
+<ul>
+  <li><strong>Stream</strong> hundreds of recitations, browse by reciter and search by surah or reciter.</li>
+  <li><strong>Read along</strong> — open the reader from the player to follow the Arabic text with an English translation of the meanings.</li>
+  <li><strong>Open the Mushaf</strong> — read the Qur'an page by page (Madani layout, 604 pages).</li>
+  <li><strong>Make playlists</strong> and a listening queue, and share playlists with others.</li>
+  <li><strong>Listen offline</strong> by saving recitations to your device.</li>
+  <li><strong>Sleep timer</strong> and audio adjustments for clearer listening.</li>
+</ul>
+
+<h2>Who runs it</h2>
+<p>{{ site.name }} is a non-commercial project run by {{ site.operator }} in the United Kingdom. There are no adverts, no paid features and no tracking for marketing. Questions or feedback: <a href="mailto:{{ site.contact_email }}">{{ site.contact_email }}</a>.</p>
+
+<h2>A note on the translation</h2>
+<p>The English text is a translation of the <em>meanings</em> of the Qur'an and is not the Qur'an itself. For questions of belief and practice, please refer to trustworthy people of knowledge.</p>
+{% endblock %}

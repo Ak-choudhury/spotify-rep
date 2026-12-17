@@ -1,0 +1,32 @@
+{# Shared <head> metadata. Usage: {% set page_title = "Log in" %}{% include "_meta.html" %} #}
+{% set _t = (page_title ~ ' · ' ~ site.name) if page_title else (site.name ~ ' — ' ~ site.tagline) %}
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{ _t }}</title>
+<meta name="description" content="{{ page_description or site.description }}">
+<meta name="application-name" content="{{ site.name }}">
+<meta name="apple-mobile-web-app-title" content="{{ site.name }}">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b100e">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="{{ site.url }}{{ request.path }}">
+<link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/static/img/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{ site.name }}">
+<meta property="og:title" content="{{ _t }}">
+<meta property="og:description" content="{{ page_description or site.description }}">
+<meta property="og:url" content="{{ site.url }}{{ request.path }}">
+<meta property="og:image" content="{{ site.url }}/static/img/icon-512.png">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="{{ _t }}">
+<meta name="twitter:description" content="{{ page_description or site.description }}">
+<link rel="preload" href="/static/fonts/inter-var.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+  @font-face { font-family: 'Inter'; src: url('/static/fonts/inter-var.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+  @font-face { font-family: 'Amiri Quran'; src: url('/static/fonts/amiri-quran.woff2') format('woff2'); font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F, U+25CC; }
+</style>

@@ -26,3 +26,18 @@ class Config:
     MAIL_USERNAME = os.getenv("MAIL_USERNAME", "")   # your Gmail address
     MAIL_PASSWORD = os.getenv("MAIL_PASSWORD", "")   # Gmail App Password (not your real password)
     MAIL_DEFAULT_SENDER = os.getenv("MAIL_DEFAULT_SENDER") or MAIL_USERNAME
+
+    # ── Site identity (shown in titles, emails, legal pages, search results) ──
+    SITE_NAME        = os.getenv("SITE_NAME", "Tilawah")
+    SITE_TAGLINE     = os.getenv("SITE_TAGLINE", "Qur'an recitations, beautifully simple")
+    SITE_DESCRIPTION = os.getenv(
+        "SITE_DESCRIPTION",
+        "Listen to Qur'an recitations from renowned reciters. Stream for free, build playlists, "
+        "save recitations for offline listening, and read along with the Arabic text and an "
+        "English translation of the meanings."
+    )
+    SITE_URL         = os.getenv("SITE_URL", "https://quran.akdev.uk")
+    OPERATOR_NAME    = os.getenv("OPERATOR_NAME", "Abul Kalam Choudhury")
+    CONTACT_EMAIL    = os.getenv("CONTACT_EMAIL", "akdev.uk.projects@gmail.com")
+    LEGAL_UPDATED    = "17 December 2026"
+

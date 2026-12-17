@@ -1,0 +1,145 @@
+{# On-screen Mushaf — Madani page layout (604 pages), loaded with loadPage('/mushaf') #}
+<div id="mushaf-root" class="mushaf" data-start-page="{{ page }}" data-start-surah="{{ surah or '' }}">
+  <div class="mu-bar">
+    <div class="mu-title">
+      <h1>Mushaf</h1>
+      <span id="mu-where">…</span>
+    </div>
+    <div class="mu-tools">
+      <select id="mu-surah" aria-label="Go to surah"></select>
+      <select id="mu-juz" aria-label="Go to juz"></select>
+      <label class="mu-page-in">Page <input id="mu-page" type="number" min="1" max="604" inputmode="numeric"></label>
+      <button class="mu-tog" id="mu-trans-btn" aria-pressed="false" title="Show translation under each ayah">Translation</button>
+      <button class="mu-tog" onclick="muFont(-1)" aria-label="Smaller text">A−</button>
+      <button class="mu-tog" onclick="muFont(1)" aria-label="Larger text">A+</button>
+    </div>
+  </div>
+
+  <div class="mu-stage">
+    <button class="mu-nav mu-next" onclick="muGo(muPage + 1)" aria-label="Next page">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+    <article class="mu-page" id="mu-page-el" dir="rtl" lang="ar"></article>
+    <button class="mu-nav mu-prev" onclick="muGo(muPage - 1)" aria-label="Previous page">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+    </button>
+  </div>
+  <div class="mu-foot">
+    <span id="mu-pno"></span>
+    <span class="mu-hint">Swipe or use ← → to turn pages · your place is remembered</span>
+  </div>
+</div>
+
+<script>
+/* All on window.* — safe to re-run on SPA injection */
+(function() {
+  var root = document.getElementById('mushaf-root');
+  var LS_PAGE = 'qp_mushaf_page', LS_TR = 'qp_mushaf_trans', LS_FONT = 'qp_mushaf_font';
+  function ls(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+  var showTr = ls(LS_TR, '0') === '1';
+  var font = +ls(LS_FONT, window.innerWidth <= 700 ? 24 : 30);
+  var trKey = ls('qp_rd_trans', 'hk'); if (trKey === 'off') trKey = 'hk';
+  var start = +root.dataset.startPage || 1;
+  if (start === 1 && !root.dataset.startSurah) start = +ls(LS_PAGE, 1) || 1;
+  window.muPage = start;
+
+  var pageEl = document.getElementById('mu-page-el');
+  pageEl.style.setProperty('--mu-font', font + 'px');
+  var trBtn = document.getElementById('mu-trans-btn');
+  trBtn.setAttribute('aria-pressed', showTr ? 'true' : 'false');
+  trBtn.onclick = function() {
+    showTr = !showTr; lsSet(LS_TR, showTr ? '1' : '0');
+    trBtn.setAttribute('aria-pressed', showTr ? 'true' : 'false'); window.muGo(window.muPage);
+  };
+  window.muFont = function(d) {
+    font = Math.max(20, Math.min(54, font + d * 3)); lsSet(LS_FONT, font);
+    pageEl.style.setProperty('--mu-font', font + 'px');
+  };
+
+  QuranData.meta().then(function(m) {
+    var sSel = document.getElementById('mu-surah'), jSel = document.getElementById('mu-juz');
+    sSel.innerHTML = m.surahs.map(function(s) {
+      return '<option value="' + s.p[0] + '" data-n="' + s.n + '">' + s.n + '. ' + s.tr + ' — ' + s.ar + '</option>';
+    }).join('');
+    var jp = [];
+    m.juzs.forEach(function(j, k) {
+      /* first page that contains the juz start */
+      for (var p = 0; p < m.pages.length; p++) {
+        var pg = m.pages[p];
+        if ((pg[2] > j[0] || (pg[2] === j[0] && pg[3] >= j[1]))) { jp.push(p + 1); break; }
+      }
+    });
+    jSel.innerHTML = jp.map(function(p, k) { return '<option value="' + p + '">Juz ' + (k + 1) + '</option>'; }).join('');
+    sSel.onchange = function() { window.muGo(+this.value); };
+    jSel.onchange = function() { window.muGo(+this.value); };
+    var pin = document.getElementById('mu-page');
+    pin.onchange = function() { window.muGo(+this.value); };
+    window._muJuzPages = jp;
+    if (root.dataset.startSurah) window.muPage = m.surahs[+root.dataset.startSurah - 1].p[0];
+    window.muGo(window.muPage);
+  });
+
+  window.muGo = function(p) {
+    if (!document.getElementById('mushaf-root')) return;
+    p = Math.max(1, Math.min(604, p | 0));
+    window.muPage = p; lsSet(LS_PAGE, p);
+    QuranData.pageVerses(p).then(function(res) {
+      if (window.muPage !== p) return;
+      var m = res.meta, html = '', lastS = null, block = [];
+      function flush() {
+        if (!block.length) return;
+        html += showTr
+          ? block.map(function(v) {
+              return '<div class="mu-ayah-tr"><p class="mu-ar">' + v.ar + ' <span class="mu-num">' + QuranData.ayahMark(v.a) + '</span></p>' +
+                     '<p class="mu-tr" dir="ltr">' + QuranData.esc(v[trKey]) + '</p></div>';
+            }).join('')
+          : '<p class="mu-ar mu-flow">' + block.map(function(v) {
+              return '<span class="mu-v' + (v.sajda ? ' sajda' : '') + '">' + v.ar + '</span> <span class="mu-num">' + QuranData.ayahMark(v.a) + '</span>';
+            }).join(' ') + '</p>';
+        block = [];
+      }
+      res.verses.forEach(function(v) {
+        if (v.s !== lastS) {
+          flush();
+          if (v.a === 1) html += QuranData.surahHeader(m.surahs[v.s - 1]);
+          lastS = v.s;
+        }
+        block.push(v);
+      });
+      flush();
+      pageEl.innerHTML = html;
+      pageEl.classList.toggle('with-tr', showTr);
+      var first = res.verses[0], info = m.surahs[first.s - 1];
+      document.getElementById('mu-where').textContent = info.tr + ' · Juz ' + first.juz;
+      document.getElementById('mu-pno').textContent = 'Page ' + p + ' of 604';
+      document.getElementById('mu-page').value = p;
+      var sSel = document.getElementById('mu-surah');
+      for (var i = 0; i < sSel.options.length; i++) if (+sSel.options[i].dataset.n === first.s) { sSel.selectedIndex = i; break; }
+      var jSel = document.getElementById('mu-juz'); jSel.selectedIndex = first.juz - 1;
+      pageEl.scrollTop = 0;
+      var c = document.getElementById('content'); if (c) c.scrollTop = 0;
+    });
+  };
+
+  /* Arrow keys (RTL: ← is the next page) and swipe */
+  if (window._muKeys) document.removeEventListener('keydown', window._muKeys);
+  window._muKeys = function(e) {
+    if (!document.getElementById('mushaf-root')) return;
+    var tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+    if (e.key === 'ArrowLeft') window.muGo(window.muPage + 1);
+    if (e.key === 'ArrowRight') window.muGo(window.muPage - 1);
+  };
+  document.addEventListener('keydown', window._muKeys);
+  var sx = null, sy = null;
+  pageEl.addEventListener('touchstart', function(e) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  pageEl.addEventListener('touchend', function(e) {
+    if (sx === null) return;
+    var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) window.muGo(window.muPage + (dx > 0 ? 1 : -1));
+    sx = null;
+  }, { passive: true });
+})();
+</script>

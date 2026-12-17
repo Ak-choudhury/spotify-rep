@@ -28,8 +28,22 @@ def _library_query(search=""):
     return tracks_query.order_by(Track.name.asc(), Track.id.asc())
 
 
+def _user_playlists():
+    """(audio playlists, video playlists) for the logged-in user; empty for guests."""
+    if not current_user.is_authenticated:
+        return [], []
+    playlists = (
+        Playlist.query
+        .filter_by(user_id=current_user.id)
+        .order_by(Playlist.created.desc())
+        .all()
+    )
+    PlaylistService.attach_playlist_thumbnails(playlists)
+    video_playlists = VideoPlaylist.query.filter_by(user_id=current_user.id).order_by(VideoPlaylist.created.desc()).all()
+    return playlists, video_playlists
+
+
 @library_bp.route("/library/more")
-@login_required
 def library_more():
     """Next batch of track cards (HTML) for the library grid."""
     search = request.args.get("search", "").strip()
@@ -40,7 +54,6 @@ def library_more():
 
 
 @library_bp.route("/artists")
-@login_required
 def artists_page():
     """Artists browse page (SPA partial or full base)."""
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
@@ -49,7 +62,6 @@ def artists_page():
 
 
 @library_bp.route("/")
-@login_required
 def index():
     """
     Full page load.
@@ -68,15 +80,7 @@ def index():
     total  = tracks_query.count()
     tracks = tracks_query.limit(PAGE_SIZE).all()
 
-    playlists = (
-        Playlist.query
-        .filter_by(user_id=current_user.id)
-        .order_by(Playlist.created.desc())
-        .all()
-    )
-
-    PlaylistService.attach_playlist_thumbnails(playlists)
-    video_playlists = VideoPlaylist.query.filter_by(user_id=current_user.id).order_by(VideoPlaylist.created.desc()).all()
+    playlists, video_playlists = _user_playlists()
 
     return render_template(
         "base.html",
@@ -90,7 +94,6 @@ def index():
 
 
 @library_bp.route("/library")
-@login_required
 def library_partial():
     """
     Partial library view.
@@ -105,15 +108,7 @@ def library_partial():
     total  = tracks_query.count()
     tracks = tracks_query.limit(PAGE_SIZE).all()
 
-    playlists = (
-        Playlist.query
-        .filter_by(user_id=current_user.id)
-        .order_by(Playlist.created.desc())
-        .all()
-    )
-
-    PlaylistService.attach_playlist_thumbnails(playlists)
-    video_playlists = VideoPlaylist.query.filter_by(user_id=current_user.id).order_by(VideoPlaylist.created.desc()).all()
+    playlists, video_playlists = _user_playlists()
 
     if request.headers.get('X-Requested-With') != 'XMLHttpRequest':
         return render_template(
