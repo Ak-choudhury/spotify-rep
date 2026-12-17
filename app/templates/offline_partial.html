@@ -126,11 +126,11 @@ if (window._offlineWaitTimer) {
 /* Get thumbnail blob URL from IndexedDB */
 function _getThumbBlobUrl(trackId) {
   return new Promise(function(resolve) {
-    var req = indexedDB.open('quran-offline', 1);
+    var req = openQuranDB();
     req.onsuccess = function(e) {
       var db = e.target.result;
       if (!db.objectStoreNames.contains('thumbs')) {
-        resolve('/stream/thumbnail/' + trackId);
+        resolve('/thumbnail/' + trackId);
         return;
       }
       try {
@@ -141,12 +141,12 @@ function _getThumbBlobUrl(trackId) {
           if (blob && blob.size > 0) {
             resolve(URL.createObjectURL(blob));
           } else {
-            resolve('/stream/thumbnail/' + trackId);
+            resolve('/thumbnail/' + trackId);
           }
         };
-        r.onerror = function() { resolve('/stream/thumbnail/' + trackId); };
+        r.onerror = function() { resolve('/thumbnail/' + trackId); };
       } catch(err) {
-        resolve('/stream/thumbnail/' + trackId);
+        resolve('/thumbnail/' + trackId);
       }
     };
     req.onerror = function() { resolve('/static/img/placeholder.png'); };
@@ -193,8 +193,8 @@ function loadOfflinePage() {
         var i = offlineTracks.length;
         offlineTracks.push({
           id:       parseInt(trackId),
-          file:     '/stream/stream/' + trackId,
-          audioUrl: '/stream/stream/' + trackId,
+          file:     '/stream/' + trackId,
+          audioUrl: '/stream/' + trackId,
           name:     m.name,
           artist:   m.artist || 'Unknown',
           thumb:    thumbSrc,

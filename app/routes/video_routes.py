@@ -39,6 +39,22 @@ def video_thumbnail(track_id: int):
     abort(404)
 
 
+@video_bp.route("/video/")
+@login_required
+def video_library():
+    """Video tab (switchTab('video') loads this as an SPA partial).
+    This route was missing, so the Video tab showed "Not Found"."""
+    videos = Track.query.filter_by(media_type='video').order_by(Track.name).all()
+    video_playlists = VideoPlaylist.query.filter_by(
+        user_id=current_user.id
+    ).order_by(VideoPlaylist.created.desc()).all()
+    return render_template(
+        "video_library_partial.html",
+        videos=videos,
+        video_playlists=video_playlists
+    )
+
+
 @video_bp.route("/library/videos/json")
 @login_required
 def library_videos_json():

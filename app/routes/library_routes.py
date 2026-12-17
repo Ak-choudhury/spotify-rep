@@ -9,6 +9,35 @@ from app.extensions import db
 
 library_bp = Blueprint("library", __name__)
 
+# How many track cards are rendered in the first HTML response.
+# The rest are fetched in batches from /library/more after the page is usable.
+PAGE_SIZE = 60
+MORE_BATCH_MAX = 400
+
+
+def _library_query(search=""):
+    """Audio tracks for the library grid, optionally keyword-filtered.
+    Always ordered so offset/limit paging is stable."""
+    tracks_query = Track.query.filter(Track.media_type != 'video')
+    if search:
+        for keyword in search.split():
+            tracks_query = tracks_query.filter(
+                Track.name.ilike(f"%{keyword}%") |
+                Track.artist.ilike(f"%{keyword}%")
+            )
+    return tracks_query.order_by(Track.name.asc(), Track.id.asc())
+
+
+@library_bp.route("/library/more")
+@login_required
+def library_more():
+    """Next batch of track cards (HTML) for the library grid."""
+    search = request.args.get("search", "").strip()
+    offset = max(request.args.get("offset", 0, type=int), 0)
+    limit  = min(max(request.args.get("limit", 200, type=int), 1), MORE_BATCH_MAX)
+    tracks = _library_query(search).offset(offset).limit(limit).all()
+    return render_template("_track_cards.html", tracks=tracks)
+
 
 @library_bp.route("/artists")
 @login_required
@@ -26,21 +55,18 @@ def index():
     Full page load.
     Renders the base layout with library content.
     """
+    # loadPage('/') (e.g. Back button to home) must get the partial,
+    # otherwise a whole second app shell is nested inside #content.
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return library_partial()
 
     search = request.args.get("search", "").strip()
-    tracks_query = Track.query
 
-    # Apply keyword-based filtering on track name or artist
-    if search:
-        for keyword in search.split():
-            tracks_query = tracks_query.filter(
-                Track.name.ilike(f"%{keyword}%") |
-                Track.artist.ilike(f"%{keyword}%")
-            )
-
-        tracks = tracks_query.all()
-    else:
-        tracks = Track.query.order_by(Track.name.asc()).all()
+    # Only the first page of cards is rendered; the rest is streamed in
+    # by index_partial.html from /library/more (keeps first load fast).
+    tracks_query = _library_query(search)
+    total  = tracks_query.count()
+    tracks = tracks_query.limit(PAGE_SIZE).all()
 
     playlists = (
         Playlist.query
@@ -55,6 +81,8 @@ def index():
     return render_template(
         "base.html",
         tracks=tracks,
+        total=total,
+        page_size=PAGE_SIZE,
         playlists=playlists,
         video_playlists=video_playlists,
         search=search
@@ -70,18 +98,12 @@ def library_partial():
     """
 
     search = request.args.get("search", "").strip()
-    tracks_query = Track.query
 
-    if search:
-        for keyword in search.split():
-            tracks_query = tracks_query.filter(
-                Track.name.ilike(f"%{keyword}%") |
-                Track.artist.ilike(f"%{keyword}%")
-            )
-
-        tracks = tracks_query.all()
-    else:
-        tracks = Track.query.order_by(Track.name.asc()).all()
+    # Only the first page of cards is rendered; the rest is streamed in
+    # by index_partial.html from /library/more (keeps first load fast).
+    tracks_query = _library_query(search)
+    total  = tracks_query.count()
+    tracks = tracks_query.limit(PAGE_SIZE).all()
 
     playlists = (
         Playlist.query
@@ -97,6 +119,8 @@ def library_partial():
         return render_template(
             "base.html",
             tracks=tracks,
+            total=total,
+            page_size=PAGE_SIZE,
             playlists=playlists,
             video_playlists=video_playlists,
             search=search
@@ -105,6 +129,8 @@ def library_partial():
         "index_partial.html",
         video_playlists=video_playlists,
         tracks=tracks,
+        total=total,
+        page_size=PAGE_SIZE,
         playlists=playlists,
         search=search
     )

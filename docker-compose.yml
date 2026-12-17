@@ -9,10 +9,12 @@ services:
       - THUMBNAIL_PATH=/app/thumbnails
       - DATA_PATH=/app/data
       - FLASK_ENV=production
-      - MAIL_USERNAME=akdev.uk.projects@gmail.com
-      - MAIL_PASSWORD=ljzcsqubrzzupnbf
-      - MAIL_DEFAULT_SENDER=QuranPlayer <quran_player@akdev.uk>
-      - SECRET_KEY=f70aa191f0b44b48572cea3baa1e71c205f955843ab7955d986f40fcdda49a8d
+      # Secrets come from .env next to this file (not committed to git).
+      # docker compose substitutes ${...} from that .env automatically.
+      - MAIL_USERNAME=${MAIL_USERNAME}
+      - MAIL_PASSWORD=${MAIL_PASSWORD}
+      - MAIL_DEFAULT_SENDER=${MAIL_DEFAULT_SENDER}
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY missing from .env}
     volumes:
       # NAS mount on web-vm -> inside container as /music
       - /mnt/nas/quran:/music:ro

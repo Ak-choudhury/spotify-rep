@@ -39,9 +39,14 @@ def thumbnail(track_id: int):
         and track.thumbnail_path
         and os.path.exists(track.thumbnail_path)
     ):
-        return send_file(track.thumbnail_path, mimetype="image/jpeg")
+        # Short browser cache: hundreds of cards request these; ETag keeps edits visible.
+        return send_file(track.thumbnail_path, mimetype="image/jpeg", max_age=3600)
 
-    return "", 404
+    # No art (or the file was deleted): send the placeholder instead of a 404
+    return send_file(
+        os.path.join(current_app.root_path, "static", "img", "placeholder.png"),
+        mimetype="image/png", max_age=3600
+    )
 
 
 @stream_bp.route("/artist-image/<path:filename>")

@@ -5,9 +5,9 @@
    ============================================================ */
 
 const SW_VERSION  = 'v2';
-const CACHE_NAME  = 'quran-shell-v2';
+const CACHE_NAME  = 'quran-shell-v3';   /* bump on deploy so old cached JS/HTML is dropped */
 const DB_NAME     = 'quran-offline';
-const DB_VERSION  = 1;
+const DB_VERSION  = 2;   /* keep in step with openQuranDB() in base.html and offline.js */
 const STORE_AUDIO = 'audio';
 const STORE_THUMBS= 'thumbs';
 const STORE_META  = 'meta';
@@ -29,7 +29,11 @@ function openDB() {
       if (!db.objectStoreNames.contains(STORE_THUMBS)) db.createObjectStore(STORE_THUMBS);
       if (!db.objectStoreNames.contains(STORE_META))   db.createObjectStore(STORE_META);
     };
-    req.onsuccess = e => resolve(e.target.result);
+    req.onsuccess = e => {
+      const db = e.target.result;
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
     req.onerror   = e => reject(e.target.error);
   });
 }
@@ -66,14 +70,19 @@ self.addEventListener('activate', e => {
 /* ── Fetch: serve from IDB or cache or network ── */
 self.addEventListener('fetch', event => {
   const url = event.request.url;
+  if (event.request.method !== 'GET') return;
+  const path = new URL(url).pathname;
 
-  const isAudio = url.includes('/stream/stream/') || url.includes('/stream/audio/');
-  const isThumb = url.includes('/stream/thumbnail/');
+  /* Real routes are /stream/<id> and /thumbnail/<id>; the old
+     /stream/stream/<id> and /stream/thumbnail/<id> forms are still accepted. */
+  const audioMatch = path.match(/^\/stream\/(?:stream\/|audio\/)?(\d+)$/);
+  const thumbMatch = path.match(/^\/(?:stream\/)?thumbnail\/(\d+)$/);
+  const isAudio = !!audioMatch;
+  const isThumb = !!thumbMatch;
 
   /* Audio/thumbnail — check IndexedDB first */
   if (isAudio || isThumb) {
-    const parts   = url.split('/');
-    const trackId = parts[parts.length - 1].split('?')[0];
+    const trackId = (audioMatch || thumbMatch)[1];
     const store   = isAudio ? STORE_AUDIO : STORE_THUMBS;
 
     event.respondWith(
@@ -107,14 +116,19 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  /* Static assets — cache first, network fallback */
-  if (url.includes('/static/')) {
+  /* Static assets — serve cached copy instantly, refresh it in the background
+     (stale-while-revalidate) so a deploy is picked up on the next visit */
+  if (path.startsWith('/static/')) {
     event.respondWith(
-      caches.match(event.request).then(r => r || fetch(event.request).then(res => {
-        const clone = res.clone();
-        caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
-        return res;
-      }))
+      caches.open(CACHE_NAME).then(cache =>
+        cache.match(event.request).then(cached => {
+          const net = fetch(event.request).then(res => {
+            if (res.ok) cache.put(event.request, res.clone());
+            return res;
+          });
+          return cached || net;
+        })
+      )
     );
     return;
   }

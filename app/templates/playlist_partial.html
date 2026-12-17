@@ -667,7 +667,7 @@ function _plBulkRender(list) {
            ' data-id="' + t.id + '"' +
            (inPl ? ' style="opacity:.5;cursor:default;"' : ' onclick="_plBulkToggle(' + t.id + ', this)"') +
            '>' +
-      '<img src="/stream/thumbnail/' + t.id + '" onerror="this.src=\'/static/img/placeholder.png\'">' +
+      '<img src="/thumbnail/' + t.id + '" onerror="this.src=\'/static/img/placeholder.png\'">' +
       '<div class="atp-row-info">' +
         '<div class="atp-row-name">' + t.name + '</div>' +
         '<div class="atp-row-sub">' + (t.artist||'Unknown') + (inPl ? ' &nbsp;<span style="color:var(--accent);font-size:10px;">✓ In playlist</span>' : '') + '</div>' +

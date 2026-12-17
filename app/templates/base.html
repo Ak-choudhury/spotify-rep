@@ -7,6 +7,23 @@
   <link rel="manifest" href="/static/manifest.json">
   <meta name="theme-color" content="#0d0d0d">
   <!-- Offline manager must load before any partial that references OfflineManager -->
+  <script>
+    /* One place that opens the offline database. Version 2 + upgrade handler:
+       older code opened v1 without creating the stores, which left some
+       browsers with an empty database ("object store not found"). */
+    window.QDB_NAME = 'quran-offline';
+    window.QDB_VERSION = 2;
+    window.openQuranDB = function() {
+      var req = indexedDB.open(window.QDB_NAME, window.QDB_VERSION);
+      req.onupgradeneeded = function(e) {
+        var db = e.target.result;
+        ['audio', 'thumbs', 'meta'].forEach(function(n) {
+          if (!db.objectStoreNames.contains(n)) db.createObjectStore(n);
+        });
+      };
+      return req;
+    };
+  </script>
   <script src="/static/js/offline.js" defer></script>
   <style>
     /* ── Reset & tokens ─────────────────────────────────────────────── */
@@ -664,8 +681,19 @@
     }
 
     /* ── Loader ─────────────────────────────────────────────────────── */
-    #loader { display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); z-index: 3000; }
+    #loader { display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); z-index: 3000;
+              padding: 14px; border-radius: 50%; background: rgba(10,10,15,.75); box-shadow: 0 4px 24px rgba(0,0,0,.45); }
     #loader.on { display: block; }
+
+    /* ── Boot ring: covers the app until the first load has finished ── */
+    #boot-ring {
+      position: fixed; inset: 0; z-index: 4000;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+      background: var(--bg, #0a0a0f); color: var(--muted, #888); font: 13px/1.4 system-ui, sans-serif;
+      transition: opacity .35s ease, visibility .35s ease;
+    }
+    #boot-ring.done { opacity: 0; visibility: hidden; pointer-events: none; }
+    #boot-ring .spin { width: 46px; height: 46px; border-width: 4px; }
     .spin { width: 34px; height: 34px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: sp .7s linear infinite; }
     @keyframes sp { to { transform: rotate(360deg); } }
 
@@ -751,6 +779,9 @@
   </style>
 </head>
 <body>
+
+<!-- Boot ring: shown immediately, hidden by the script at the end of the page once everything has loaded -->
+<div id="boot-ring" role="status" aria-live="polite"><div class="spin"></div><span>Loading Quran Player…</span></div>
 
 <div id="sb-overlay"></div>
 <div id="loader"><div class="spin"></div></div>
@@ -879,7 +910,7 @@
 
     <div id="content">
       {% block content %}
-      {% include 'index_partial.html' %}
+      {% if not _active_url %}{% include 'index_partial.html' %}{% endif %}
       {% endblock %}
     </div>
   </div>
@@ -1456,11 +1487,16 @@ window.pickTextCustom = function(val) {
 };
 
 /* ── SPA nav ───────────────────────────────────────────────────── */
-window.loadPage = function(url) {
+window.loadPage = function(url, replace) {
   document.getElementById('loader').classList.add('on');
   closeSidebar();
   fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-    .then(function(r) { return r.text(); })
+    .then(function(r) {
+      /* Session expired → Flask-Login redirected us to the login page */
+      if (r.redirected && /\/login/.test(r.url)) { location.href = r.url; throw new Error('login required'); }
+      if (!r.ok) throw new Error('HTTP ' + r.status + ' for ' + url);
+      return r.text();
+    })
     .then(function(html) {
       document.getElementById('content').innerHTML = html;
       /* re-execute script tags injected by the partial */
@@ -1469,12 +1505,15 @@ window.loadPage = function(url) {
         s.textContent = old.textContent;
         document.head.appendChild(s).parentNode.removeChild(s);
       });
-      history.pushState({}, '', url);
+      if (replace) history.replaceState({}, '', url); else history.pushState({}, '', url);
       _updateSidebarActive(url);
       refreshOfflineBadge();
       initMarquees();
     })
-    .catch(function(e) { showToast('Failed to load page', 'err'); console.error(e); })
+    .catch(function(e) {
+      if (e && e.message === 'login required') return;
+      showToast('Failed to load page', 'err'); console.error(e);
+    })
     .finally(function() { document.getElementById('loader').classList.remove('on'); });
 };
 
@@ -1488,7 +1527,8 @@ window._updateSidebarActive = function(url) {
 };
 
 window.onpopstate = function() {
-  loadPage(location.pathname + location.search);
+  /* replace, not push: pushing here broke the browser's Forward button */
+  loadPage(location.pathname + location.search, true);
 };
 
 /* ── Sidebar ───────────────────────────────────────────────────── */
@@ -2110,7 +2150,7 @@ window.doCreatePlaylist = function() {
 /* ── Offline badge ─────────────────────────────────────────────── */
 window.refreshOfflineBadge = function() {
   if (!('indexedDB' in window)) return;
-  var req = indexedDB.open('quran-offline', 1);
+  var req = openQuranDB();
   req.onsuccess = function(e) {
     var db = e.target.result;
     /* Store name is 'audio' (as defined in sw.js) */
@@ -2192,7 +2232,17 @@ window.initMarquees = function() {
 
 /* ── Service Worker ────────────────────────────────────────────── */
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/static/sw.js').catch(function(){});
+  /* Served from /sw.js (offline_routes.py) so its scope covers the whole app.
+     Registering /static/sw.js limited it to /static/ and it never controlled
+     the player pages, so downloads always said "Service Worker not ready". */
+  navigator.serviceWorker.register('/sw.js', { scope: '/' })
+    .then(function(reg) {
+      /* clean up the old /static/ registration from earlier versions */
+      navigator.serviceWorker.getRegistrations().then(function(rs) {
+        rs.forEach(function(r) { if (r !== reg && /\/static\/$/.test(r.scope)) r.unregister(); });
+      });
+    })
+    .catch(function(e) { console.warn('SW registration failed:', e); });
   navigator.serviceWorker.addEventListener('message', function(e) {
     var d = e.data; if (!d) return;
     if (d.type === 'DOWNLOAD_PROGRESS') {
@@ -2230,11 +2280,28 @@ window.showToast = function(msg, type) {
 };
 
 /* ── Boot ──────────────────────────────────────────────────────── */
+(function bootRing() {
+  var ring = document.getElementById('boot-ring');
+  if (!ring) return;
+  function hide() {
+    if (ring.classList.contains('done')) return;
+    window.__appReadyAt = performance.now();
+    ring.classList.add('done');
+    setTimeout(function() { ring.remove(); }, 400);
+  }
+  if (document.readyState === 'complete') hide();
+  else window.addEventListener('load', hide, { once: true });
+  setTimeout(hide, 12000); /* never leave the ring up forever, e.g. if an image hangs */
+})();
 loadSettings();
 refreshOfflineBadge();
 /* Active sidebar: treat '/' same as '/library' */
 _updateSidebarActive(location.pathname);
 initMarquees();
+{% if _active_url %}
+/* Opened /offline, /playlist/… etc. directly: load that page into the shell */
+loadPage({{ _active_url|tojson }}, true);
+{% endif %}
 </script>
 </body>
 </html>

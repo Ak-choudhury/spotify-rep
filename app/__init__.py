@@ -79,6 +79,25 @@ def create_app() -> Flask:
     atexit.register(lambda: scheduler.shutdown())
     # ───────────────────────────────────────────────────────────
 
+    # ── Refresh / direct link on an SPA page ───────────────────
+    # Pages like /offline or /playlist/3 only return a fragment (they are
+    # meant for loadPage()). Opening one directly showed an unstyled
+    # fragment, so serve the full app shell and let it load that page.
+    import re
+    from flask import request, render_template
+    from flask_login import current_user
+    SPA_PAGES = re.compile(r"^/(artists|offline|admin|video/|video/playlist/\d+|playlist/\d+)$")
+
+    @app.before_request
+    def spa_full_page():
+        if (
+            request.method == "GET"
+            and request.headers.get("X-Requested-With") != "XMLHttpRequest"
+            and SPA_PAGES.match(request.path)
+            and current_user.is_authenticated
+        ):
+            return render_template("base.html", _active_url=request.full_path.rstrip("?"))
+
     @app.before_request
     def update_last_seen():
         from flask import request

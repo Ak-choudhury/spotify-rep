@@ -26,14 +26,18 @@ window.OfflineManager = (function() {
   /* ── Open IndexedDB (mirrors schema in sw.js) ── */
   function _openDB() {
     return new Promise(function(resolve, reject) {
-      var req = indexedDB.open('quran-offline', 1);
+      var req = indexedDB.open('quran-offline', 2);   /* keep in step with sw.js DB_VERSION */
       req.onupgradeneeded = function(e) {
         var db = e.target.result;
         if (!db.objectStoreNames.contains('audio'))  db.createObjectStore('audio');
         if (!db.objectStoreNames.contains('thumbs')) db.createObjectStore('thumbs');
         if (!db.objectStoreNames.contains('meta'))   db.createObjectStore('meta');
       };
-      req.onsuccess = function(e) { resolve(e.target.result); };
+      req.onsuccess = function(e) {
+        var db = e.target.result;
+        db.onversionchange = function() { db.close(); };
+        resolve(db);
+      };
       req.onerror   = function(e) { reject(e.target.error); };
     });
   }

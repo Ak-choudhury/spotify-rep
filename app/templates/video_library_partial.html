@@ -1,0 +1,140 @@
+{# Video library — loaded by the "Video" tab (switchTab('video') → loadPage('/video/')) #}
+<div class="lib-hd">
+  <h1 class="lib-title">Videos</h1>
+  <span class="lib-count">{{ videos|length }} video{{ 's' if videos|length != 1 }}</span>
+</div>
+
+<div class="vlib-pls">
+  {% for vpl in video_playlists %}
+  <button class="vlib-chip" onclick="loadPage('/video/playlist/{{ vpl.id }}')">▶ {{ vpl.name }}</button>
+  {% endfor %}
+  <form class="vlib-new" onsubmit="vlibCreatePlaylist(event)">
+    <input name="name" placeholder="New video playlist…" maxlength="150" required>
+    <button type="submit">Create</button>
+  </form>
+</div>
+
+{% if videos %}
+<div class="vlib-grid">
+  {% for v in videos %}
+  <div class="vlib-card" data-idx="{{ loop.index0 }}" onclick="vlibPlay({{ loop.index0 }})">
+    <div class="vlib-art">
+      <img src="{{ url_for('video.video_thumbnail', track_id=v.id) }}" alt="" loading="lazy"
+           onerror="this.onerror=null;this.src='/static/img/placeholder.png'">
+      <div class="vlib-play">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+      </div>
+    </div>
+    <div class="vlib-body">
+      <div class="vlib-name" title="{{ v.name }}">{{ v.name }}</div>
+      <div class="vlib-artist">{{ v.artist or '—' }}</div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+  <p>No videos yet. Put video files in the <code>videos</code> folder of the music share — they are picked up on the next library scan.</p>
+</div>
+{% endif %}
+
+<div class="vlib-modal" id="vlib-modal" onclick="if (event.target === this) vlibClose()">
+  <div class="vlib-box">
+    <div class="vlib-box-hd">
+      <span id="vlib-title"></span>
+      <button onclick="vlibClose()" title="Close (Esc)">✕</button>
+    </div>
+    <video id="vlib-video" controls playsinline preload="metadata"></video>
+    <div class="vlib-box-ft">
+      <button onclick="vlibStep(-1)">⟵ Prev</button>
+      <button onclick="vlibStep(1)">Next ⟶</button>
+    </div>
+  </div>
+</div>
+
+<style>
+.vlib-pls { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 18px; align-items: center; }
+.vlib-chip { background: var(--surface2); border: 1px solid var(--border); color: inherit; border-radius: 999px; padding: 6px 12px; font-size: 12.5px; cursor: pointer; }
+.vlib-chip:hover { border-color: var(--accent); }
+.vlib-new { display: flex; gap: 6px; }
+.vlib-new input { background: var(--surface2); border: 1px solid var(--border); color: inherit; border-radius: 8px; padding: 6px 10px; font-size: 12.5px; }
+.vlib-new button { background: var(--accent); border: 0; color: #fff; border-radius: 8px; padding: 6px 12px; font-size: 12.5px; cursor: pointer; }
+.vlib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+.vlib-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; cursor: pointer; transition: border-color var(--trans), transform var(--trans); }
+.vlib-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.vlib-art { position: relative; aspect-ratio: 16 / 9; background: var(--surface3); }
+.vlib-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vlib-play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); color: #fff; opacity: 0; transition: opacity var(--trans); }
+.vlib-card:hover .vlib-play { opacity: 1; }
+.vlib-body { padding: 10px 12px 12px; }
+.vlib-name { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vlib-artist { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.vlib-modal { display: none; position: fixed; inset: 0; z-index: 2500; background: rgba(0,0,0,.8); align-items: center; justify-content: center; padding: 20px; }
+.vlib-modal.on { display: flex; }
+.vlib-box { width: min(960px, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+.vlib-box-hd, .vlib-box-ft { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; font-size: 13px; }
+.vlib-box-hd span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.vlib-box button { background: var(--surface2); border: 1px solid var(--border); color: inherit; border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+.vlib-box video { width: 100%; max-height: 70vh; background: #000; display: block; }
+@media (max-width: 640px) { .vlib-grid { grid-template-columns: 1fr 1fr; gap: 10px; } }
+</style>
+
+<script>
+/* All on window.* — safe to re-run on SPA injection */
+window.vlibVideos = [
+  {% for v in videos %}
+  { id: {{ v.id }}, name: {{ v.name|tojson }}, artist: {{ (v.artist or '')|tojson }},
+    src: {{ url_for('video.stream_video', track_id=v.id)|tojson }} }{{ ',' if not loop.last }}
+  {% endfor %}
+];
+window.vlibIdx = 0;
+
+window.vlibPlay = function(idx) {
+  var v = window.vlibVideos[idx];
+  if (!v) return;
+  window.vlibIdx = idx;
+  var a = document.getElementById('audio');
+  if (a && !a.paused) a.pause();               /* don't play audio + video together */
+  var el = document.getElementById('vlib-video');
+  document.getElementById('vlib-title').textContent = v.name + (v.artist ? ' — ' + v.artist : '');
+  el.src = v.src;
+  document.getElementById('vlib-modal').classList.add('on');
+  el.play().catch(function() {});
+};
+
+window.vlibStep = function(d) {
+  var n = window.vlibVideos.length;
+  if (n) window.vlibPlay((window.vlibIdx + d + n) % n);
+};
+
+window.vlibClose = function() {
+  var el = document.getElementById('vlib-video');
+  if (el) { el.pause(); el.removeAttribute('src'); el.load(); }
+  var m = document.getElementById('vlib-modal');
+  if (m) m.classList.remove('on');
+};
+
+window.vlibCreatePlaylist = function(e) {
+  e.preventDefault();
+  var name = e.target.name.value.trim();
+  if (!name) return;
+  fetch('/video/playlist/create', { method: 'POST', body: new URLSearchParams({ name: name }) })
+    .then(function(r) { if (!r.ok) throw new Error(r.status); showToast('Video playlist created', 'ok'); loadPage('/video/'); })
+    .catch(function() { showToast('Could not create playlist', 'err'); });
+};
+
+(function() {
+  var el = document.getElementById('vlib-video');
+  if (el) el.addEventListener('ended', function() { window.vlibStep(1); });
+  if (!window._vlibKeys) {
+    window._vlibKeys = true;
+    document.addEventListener('keydown', function(e) {
+      var m = document.getElementById('vlib-modal');
+      if (!m || !m.classList.contains('on')) return;
+      if (e.key === 'Escape') window.vlibClose();
+      if (e.key === 'ArrowRight' && e.shiftKey) window.vlibStep(1);
+      if (e.key === 'ArrowLeft'  && e.shiftKey) window.vlibStep(-1);
+    });
+  }
+})();
+</script>

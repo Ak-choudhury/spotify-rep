@@ -1,3 +1,5 @@
+{# total = all matching tracks; tracks = only the first page that is rendered here #}
+{% set total = total if total is defined else ((tracks or [])|length) %}
 {% if not search %}
 <!-- Placeholders — filled in order by JS after layout+data loads -->
 <div id="home-section-artists" class="home-section" style="display:none">
@@ -15,74 +17,28 @@
 {% if search %}
 <div class="lib-hd">
   <h1 class="lib-title">Results for "{{ search }}"</h1>
-  <span class="lib-count">{{ tracks|length }} track{{ 's' if tracks|length != 1 }}</span>
+  <span class="lib-count" id="lib-count">{{ total }} track{{ 's' if total != 1 }}</span>
 </div>
 {% else %}
 <div class="lib-hd" id="lib-hd">
   <h1 class="lib-title" id="lib-title">Library</h1>
-  <span class="lib-count" id="lib-count">{{ tracks|length }} track{{ 's' if tracks|length != 1 }}</span>
+  <span class="lib-count" id="lib-count">{{ total }} track{{ 's' if total != 1 }}</span>
 </div>
 {% endif %}
 
 {% if tracks %}
-<div class="track-grid" id="track-grid">
+<div class="track-grid" id="track-grid"
+     data-total="{{ total }}" data-loaded="{{ tracks|length }}" data-search="{{ search or '' }}">
   {% for track in tracks %}
-  <div class="track-card" data-track-id="{{ track.id }}"
-       data-audio="{{ url_for('stream.stream', track_id=track.id) }}"
-       data-thumb="{{ url_for('stream.thumbnail', track_id=track.id) }}"
-       data-name="{{ track.name }}"
-       data-artist="{{ track.artist or '' }}">
-
-    <div class="card-art">
-      <img class="card-img" src="{{ url_for('stream.thumbnail', track_id=track.id) }}" alt="" loading="lazy" onerror="this.style.display='none'">
-      <div class="card-overlay" onclick="cardPlay(this.closest('.track-card'))">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-      </div>
-    </div>
-
-    <div class="card-body">
-      <div class="card-name mq"><span class="mq-i">{{ track.name }}</span></div>
-      <div class="card-artist">{{ track.artist or '—' }}</div>
-
-      <div class="card-actions">
-
-        <button class="cab" title="Add to Queue"
-                onclick="addToQueue({id:{{ track.id }},name:{{ track.name|tojson }},artist:{{ track.artist|tojson }},audioUrl:'{{ url_for('stream.stream', track_id=track.id) }}',thumbUrl:'{{ url_for('stream.thumbnail', track_id=track.id) }}'})">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/>
-            <line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/>
-            <line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
-          </svg>
-          Queue
-        </button>
-
-        <button class="cab" title="Add to Playlist" data-pl-trigger
-                onclick="openAddToPlaylist({{ track.id }}, this)">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-          </svg>
-          Playlist
-        </button>
-
-        <button class="cab dl-btn"
-                data-dl-id="{{ track.id }}"
-                data-audio-url="{{ url_for('stream.stream', track_id=track.id) }}"
-                data-thumb-url="{{ url_for('stream.thumbnail', track_id=track.id) }}"
-                title="Save for offline"
-                onclick="downloadTrack(this, {{ track.id }})">
-          <svg class="dl-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 13.5A4 4 0 0 0 4 21h14a4 4 0 0 0 1.73-7.6"/>
-            <polyline points="8 17 12 13 16 17"/><line x1="12" y1="13" x2="12" y2="21"/>
-          </svg>
-          <span class="dl-lbl">Save</span>
-          <div class="dl-bar-wrap"><div class="dl-bar"></div></div>
-        </button>
-
-      </div>
-    </div>
-  </div>
+  {% include "_track_card.html" %}
   {% endfor %}
 </div>
+{% if total > tracks|length %}
+<div class="more-loading" id="more-loading">
+  <div class="spin spin-sm"></div>
+  <span>Loading tracks… <b id="more-loading-n">{{ tracks|length }}</b> / {{ total }}</span>
+</div>
+{% endif %}
 
 {% else %}
 <div class="empty-state">
@@ -206,6 +162,16 @@
 }
 
 /* grid */
+/* Off-screen cards skip layout/paint until scrolled near (big DOM stays smooth) */
+.track-grid .track-card { content-visibility: auto; contain-intrinsic-size: auto 260px; }
+.more-loading {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 18px 0 6px; color: var(--muted); font-size: 12.5px;
+}
+.more-loading b { color: var(--text, #fff); font-weight: 600; }
+.more-loading a { color: var(--accent); }
+.spin.spin-sm { width: 18px; height: 18px; border-width: 2px; }
+
 .track-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
@@ -438,7 +404,7 @@ window.downloadTrack = function(btn, trackId) {
 
 window.markDownloaded = function() {
   if (!('indexedDB' in window)) return;
-  var req = indexedDB.open('quran-offline', 1);
+  var req = openQuranDB();
   req.onsuccess = function(e) {
     var db = e.target.result;
     /* Store is 'audio' as defined in sw.js, not 'tracks' */
@@ -709,5 +675,76 @@ window._fillStatSection = function(sectionEl, title, emoji, tracks, emptyMsg) {
       });
     })
     .catch(function(){});
+})();
+
+/* ── Load the rest of the library in the background ────────────
+   The server only renders the first page of cards so the app is
+   usable straight away; the remaining cards are fetched in batches
+   from /library/more once the page has finished loading. */
+(function loadRestOfLibrary() {
+  var grid = document.getElementById('track-grid');
+  if (!grid) return;
+  var total  = +grid.dataset.total  || 0;
+  var loaded = +grid.dataset.loaded || 0;
+  var search = grid.dataset.search || '';
+  var ind    = document.getElementById('more-loading');
+  var indN   = document.getElementById('more-loading-n');
+  var BATCH  = 200, fails = 0;
+  /* A newer loadPage() bumps the token, which stops this loader */
+  var token  = window._libLoadToken = (window._libLoadToken || 0) + 1;
+  if (loaded >= total) { if (ind) ind.remove(); return; }
+
+  function alive() { return token === window._libLoadToken && document.body.contains(grid); }
+
+  function next() {
+    if (!alive()) return;
+    var url = '/library/more?offset=' + loaded + '&limit=' + BATCH +
+              (search ? '&search=' + encodeURIComponent(search) : '');
+    fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+      .then(function(html) {
+        if (!alive()) return;
+        fails = 0;
+        var tmp = document.createElement('div');
+        tmp.innerHTML = html;
+        var cards = Array.prototype.slice.call(tmp.querySelectorAll('.track-card'));
+        if (!cards.length) { finish(); return; }
+        var cur  = window.queue && window.queue[window.qIdx];
+        var frag = document.createDocumentFragment();
+        cards.forEach(function(c) {
+          if (window._activeArtist && c.dataset.artist !== window._activeArtist) c.style.display = 'none';
+          if (cur && String(cur.id) === c.dataset.trackId) c.classList.add('playing');
+          frag.appendChild(c);
+        });
+        grid.appendChild(frag);
+        loaded += cards.length;
+        grid.dataset.loaded = loaded;
+        if (indN) indN.textContent = loaded;
+        if (window.mqObs) cards.forEach(function(c) {
+          var m = c.querySelector('.mq'); if (m) window.mqObs.observe(m);
+        });
+        if (loaded >= total) finish(); else schedule();
+      })
+      .catch(function(e) {
+        console.warn('Library batch failed:', e);
+        if (++fails <= 3) { setTimeout(next, 1500 * fails); return; }
+        if (ind) ind.innerHTML = '<span>Couldn\'t load the rest of the library. ' +
+          '<a href="#" onclick="loadPage(location.pathname + location.search);return false;">Retry</a></span>';
+      });
+  }
+
+  function finish() {
+    if (ind) ind.remove();
+    if (window._activeArtist) window.filterByArtist(window._activeArtist);
+    markDownloaded();
+  }
+
+  function schedule() {
+    if (window.requestIdleCallback) requestIdleCallback(next, { timeout: 300 });
+    else setTimeout(next, 30);
+  }
+
+  if (document.readyState === 'complete') schedule();
+  else window.addEventListener('load', schedule, { once: true });
 })();
 </script>
