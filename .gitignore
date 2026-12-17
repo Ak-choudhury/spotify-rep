@@ -5,3 +5,11 @@
 /app/routes/__pycache__/*
 /app/services/__pycache__/*
 /app/utils/__pycache__/*
+.env
+*.env
+data/
+instance/
+*.db
+*.db.bak
+__pycache__/
+thumbnails/

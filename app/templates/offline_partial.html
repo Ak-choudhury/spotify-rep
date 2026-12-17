@@ -39,7 +39,6 @@
 .offline-card.now-playing { outline:2px solid var(--accent); }
 .offline-card.now-playing .offline-badge {
   background:var(--accent); color:#000; border-color:var(--accent);
-  content:"Now Playing";
 }
 .offline-actions { display:flex; gap:6px; }
 .offline-actions button {
@@ -115,187 +114,234 @@
 </div>
 
 <script>
-let offlineTracks = [];
+/* Use var (not let/const) so SPA re-injection doesn't throw "already declared" */
+var offlineTracks = [];
+
+/* Cancel any previous waitForOfflineManager timer from a prior injection */
+if (window._offlineWaitTimer) {
+  clearTimeout(window._offlineWaitTimer);
+  window._offlineWaitTimer = null;
+}
 
 /* Get thumbnail blob URL from IndexedDB */
-async function _getThumbBlobUrl(trackId) {
-  return new Promise(resolve => {
-    const req = indexedDB.open('quran-offline', 1);
-    req.onsuccess = e => {
-      const db = e.target.result;
-      // Check if thumbs store exists
+function _getThumbBlobUrl(trackId) {
+  return new Promise(function(resolve) {
+    var req = indexedDB.open('quran-offline', 1);
+    req.onsuccess = function(e) {
+      var db = e.target.result;
       if (!db.objectStoreNames.contains('thumbs')) {
-        console.warn('thumbs store missing for track', trackId);
-        resolve('/static/img/placeholder.png');
+        resolve('/stream/thumbnail/' + trackId);
         return;
       }
       try {
-        const tx = db.transaction('thumbs', 'readonly');
-        const r  = tx.objectStore('thumbs').get(String(trackId));
-        r.onsuccess = e => {
-          const blob = e.target.result;
+        var tx = db.transaction('thumbs', 'readonly');
+        var r  = tx.objectStore('thumbs').get(String(trackId));
+        r.onsuccess = function(e) {
+          var blob = e.target.result;
           if (blob && blob.size > 0) {
             resolve(URL.createObjectURL(blob));
           } else {
-            console.warn('No thumb blob for track', trackId, blob);
-            // Fall back to server URL — SW will intercept if downloaded
-            resolve(`/stream/thumbnail/${trackId}`);
+            resolve('/stream/thumbnail/' + trackId);
           }
         };
-        r.onerror = () => resolve(`/stream/thumbnail/${trackId}`);
-      } catch(e) {
-        console.error('Thumb IDB error:', e);
-        resolve(`/stream/thumbnail/${trackId}`);
+        r.onerror = function() { resolve('/stream/thumbnail/' + trackId); };
+      } catch(err) {
+        resolve('/stream/thumbnail/' + trackId);
       }
     };
-    req.onerror = () => resolve('/static/img/placeholder.png');
+    req.onerror = function() { resolve('/static/img/placeholder.png'); };
   });
 }
 
-async function loadOfflinePage() {
-  const meta = await OfflineManager.getDownloadedTracks();
-  const ids   = Object.keys(meta);
+function loadOfflinePage() {
+  OfflineManager.getDownloadedTracks().then(function(meta) {
+    var ids = Object.keys(meta);
 
-  const countEl = document.getElementById('offline-track-count');
-  if (!ids.length) {
-    document.getElementById('offline-empty').style.display = 'block';
-    if (countEl) countEl.textContent = '0 tracks downloaded';
-    return;
-  }
+    var countEl = document.getElementById('offline-track-count');
+    if (!ids.length) {
+      var emptyEl = document.getElementById('offline-empty');
+      if (emptyEl) emptyEl.style.display = 'block';
+      if (countEl) countEl.textContent = '0 tracks downloaded';
+      return;
+    }
 
-  if (countEl) countEl.textContent = `${ids.length} track${ids.length !== 1 ? 's' : ''} downloaded`;
+    if (countEl) countEl.textContent = ids.length + ' track' + (ids.length !== 1 ? 's' : '') + ' downloaded';
 
-  // Build track objects using blob URLs from IndexedDB
-  offlineTracks = [];
-  const grid = document.getElementById('offline-grid');
-  grid.innerHTML = '';
+    offlineTracks = [];
+    var grid = document.getElementById('offline-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
 
-  for (const [trackId, m] of Object.entries(meta)) {
-    // Build blob URLs for audio and thumb
-    const audioSrc = `/stream/stream/${trackId}`;  // SW will intercept and serve from IDB
-    const thumbSrc = await _getThumbBlobUrl(trackId);
+    /* Build cards sequentially (await thumb blobs) */
+    var entries = Object.entries(meta);
+    var idx = 0;
 
-    const idx = offlineTracks.length;
-    offlineTracks.push({
-      id:     parseInt(trackId),
-      file:   audioSrc,
-      name:   m.name,
-      artist: m.artist || 'Unknown',
-      thumb:  thumbSrc
-    });
+    function buildNext() {
+      if (idx >= entries.length) {
+        _showStorageInfo();
+        window.tracks = offlineTracks;
+        return;
+      }
+      var trackId = entries[idx][0];
+      var m       = entries[idx][1];
+      idx++;
 
-    const card = document.createElement('div');
-    card.className = 'offline-card';
-    card.dataset.index   = idx;
-    card.dataset.trackId = trackId;
-    card.setAttribute('onclick', `playOfflineTrack(${idx})`);
-    card.innerHTML = `
-      <img src="${thumbSrc}" onerror="this.src='/static/img/placeholder.png'">
-      <span class="offline-badge">Offline</span>
-      <h4>${m.name}</h4>
-      <p>${m.artist || 'Unknown'}</p>
-      <div class="offline-actions" onclick="event.stopPropagation();">
-        <button class="btn-offline-play"   onclick="playOfflineTrack(${idx})">Play</button>
-        <button class="btn-offline-queue"  onclick="offlineAddToQueue(${idx})">+ Queue</button>
-        <button class="btn-offline-delete" onclick="deleteOfflineTrack(${trackId}, this)">Remove</button>
-      </div>`;
-    grid.appendChild(card);
-  }
+      _getThumbBlobUrl(trackId).then(function(thumbSrc) {
+        var g = document.getElementById('offline-grid');
+        if (!g) return; /* navigated away */
 
-  // Show storage usage
-  _showStorageInfo();
+        var i = offlineTracks.length;
+        offlineTracks.push({
+          id:       parseInt(trackId),
+          file:     '/stream/stream/' + trackId,
+          audioUrl: '/stream/stream/' + trackId,
+          name:     m.name,
+          artist:   m.artist || 'Unknown',
+          thumb:    thumbSrc,
+          thumbUrl: thumbSrc
+        });
 
-  // Sync with global player
-  window.tracks = offlineTracks;
+        var card = document.createElement('div');
+        card.className        = 'offline-card';
+        card.dataset.index    = i;
+        card.dataset.trackId  = trackId;
+        card.setAttribute('onclick', 'playOfflineTrack(' + i + ')');
+        card.innerHTML =
+          '<img src="' + thumbSrc + '" onerror="this.src=\'/static/img/placeholder.png\'">' +
+          '<span class="offline-badge">Offline</span>' +
+          '<h4>' + (m.name || '') + '</h4>' +
+          '<p>' + (m.artist || 'Unknown') + '</p>' +
+          '<div class="offline-actions" onclick="event.stopPropagation();">' +
+            '<button class="btn-offline-play"   onclick="playOfflineTrack(' + i + ')">Play</button>' +
+            '<button class="btn-offline-queue"  onclick="offlineAddToQueue(' + i + ')">+ Queue</button>' +
+            '<button class="btn-offline-delete" onclick="deleteOfflineTrack(' + trackId + ', this)">Remove</button>' +
+          '</div>';
+        g.appendChild(card);
+        buildNext();
+      });
+    }
+
+    buildNext();
+  });
 }
 
 window.playOfflineTrack = function(idx) {
   if (!offlineTracks[idx]) return;
-  const dlTracks = offlineTracks.slice();
+  var dlTracks = offlineTracks.slice();
   window.tracks = dlTracks;
   window.currentIndex = idx;
-  if (typeof state !== 'undefined') {
-    state.tracks = dlTracks;
-    state.index  = idx;
-    if (state.shuffle) {
-      state.shuffleOrder = buildShuffleOrder(dlTracks.length, idx);
-      state.shufflePos   = 0;
-    }
+  if (window.state) {
+    window.state.tracks = dlTracks;
+    window.state.index  = idx;
   }
-  playTrackAt(idx);
-  document.querySelectorAll('.offline-card').forEach(c => c.classList.remove('now-playing'));
-  const card = document.querySelector(`.offline-card[data-index="${idx}"]`);
+  if (typeof window.playAll === 'function') {
+    window.playAll(dlTracks);
+    /* playAll starts at 0; jump to correct index */
+    if (idx > 0 && typeof window.playTrackAt === 'function') {
+      window.playTrackAt(idx);
+    }
+  } else {
+    var t = dlTracks[idx];
+    if (typeof playTrack === 'function') playTrack(t.audioUrl, t.name, t.artist, t.thumbUrl);
+  }
+  document.querySelectorAll('.offline-card').forEach(function(c) { c.classList.remove('now-playing'); });
+  var card = document.querySelector('.offline-card[data-index="' + idx + '"]');
   if (card) card.classList.add('now-playing');
-}
+};
 
 window.playAllOffline = function() {
   if (!offlineTracks.length) return;
   window.tracks = offlineTracks;
-  window.playAll(offlineTracks);
-}
+  if (typeof window.playAll === 'function') window.playAll(offlineTracks);
+};
 
 window.offlineAddToQueue = function(idx) {
-  const t = offlineTracks[idx];
+  var t = offlineTracks[idx];
   if (!t) return;
-  if (typeof window.queue !== 'undefined') {
-    window.queue.push({...t});
-    if (typeof renderQueue === 'function') renderQueue();
+  /* Use base.html's addToQueue; pass full track object with audioUrl + thumbUrl */
+  var addFn = window._baseAddToQueue || window.addToQueue;
+  if (typeof addFn === 'function') {
+    addFn({
+      id:       t.id,
+      name:     t.name,
+      artist:   t.artist,
+      audioUrl: t.audioUrl || t.file,
+      thumbUrl: t.thumbUrl || t.thumb
+    });
   }
-}
+};
 
-window.deleteOfflineTrack = async function(trackId, btn) {
+window.deleteOfflineTrack = function(trackId, btn) {
   if (!confirm('Remove this track from offline storage?')) return;
   btn.disabled = true;
   OfflineManager.deleteTrack(trackId);
-  const card = document.querySelector(`.offline-card[data-track-id="${trackId}"]`);
+  var card = document.querySelector('.offline-card[data-track-id="' + trackId + '"]');
   if (card) card.remove();
-  offlineTracks = offlineTracks.filter(t => t.id !== parseInt(trackId));
-  const countEl = document.getElementById('offline-track-count');
-  if (countEl) countEl.textContent = `${offlineTracks.length} track${offlineTracks.length !== 1 ? 's' : ''} downloaded`;
+  offlineTracks = offlineTracks.filter(function(t) { return t.id !== parseInt(trackId); });
+  var countEl = document.getElementById('offline-track-count');
+  if (countEl) countEl.textContent = offlineTracks.length + ' track' + (offlineTracks.length !== 1 ? 's' : '') + ' downloaded';
+  var emptyEl = document.getElementById('offline-empty');
   if (!offlineTracks.length) {
-    document.getElementById('offline-empty').style.display = 'block';
-    countEl.textContent = '0 tracks downloaded';
+    if (emptyEl) emptyEl.style.display = 'block';
+    if (countEl) countEl.textContent = '0 tracks downloaded';
   }
   _showStorageInfo();
-}
+  if (typeof refreshOfflineBadge === 'function') refreshOfflineBadge();
+};
 
-window.clearAllOffline = async function() {
+window.clearAllOffline = function() {
   if (!confirm('Remove ALL downloaded tracks?')) return;
-  const meta = await OfflineManager.getDownloadedTracks();
-  for (const trackId of Object.keys(meta)) {
-    OfflineManager.deleteTrack(trackId);
-  }
-  offlineTracks = [];
-  document.getElementById('offline-grid').innerHTML = '';
-  document.getElementById('offline-empty').style.display = 'block';
-  document.getElementById('offline-track-count').textContent = '0 tracks downloaded';
-  document.getElementById('offline-storage-info').style.display = 'none';
+  OfflineManager.getDownloadedTracks().then(function(meta) {
+    Object.keys(meta).forEach(function(trackId) {
+      OfflineManager.deleteTrack(trackId);
+    });
+    offlineTracks = [];
+    var grid = document.getElementById('offline-grid');
+    if (grid) grid.innerHTML = '';
+    var emptyEl = document.getElementById('offline-empty');
+    if (emptyEl) emptyEl.style.display = 'block';
+    var countEl = document.getElementById('offline-track-count');
+    if (countEl) countEl.textContent = '0 tracks downloaded';
+    var storageInfo = document.getElementById('offline-storage-info');
+    if (storageInfo) storageInfo.style.display = 'none';
+    if (typeof refreshOfflineBadge === 'function') refreshOfflineBadge();
+  });
+};
+
+function _showStorageInfo() {
+  if (!navigator.storage || !navigator.storage.estimate) return;
+  navigator.storage.estimate().then(function(est) {
+    var usage  = est.usage  || 0;
+    var quota  = est.quota  || 1;
+    var usedMB = (usage  / 1024 / 1024).toFixed(1);
+    var totMB  = (quota  / 1024 / 1024).toFixed(0);
+    var pct    = Math.min((usage / quota) * 100, 100).toFixed(1);
+    var info = document.getElementById('offline-storage-info');
+    var text = document.getElementById('offline-storage-text');
+    var bar  = document.getElementById('offline-storage-bar');
+    if (info) info.style.display = 'flex';
+    if (text) text.textContent   = 'Storage: ' + usedMB + 'MB used of ' + totMB + 'MB (' + pct + '%)';
+    if (bar)  bar.style.width    = pct + '%';
+  });
 }
 
-async function _showStorageInfo() {
-  if (!navigator.storage?.estimate) return;
-  const { usage, quota } = await navigator.storage.estimate();
-  const usedMB  = (usage  / 1024 / 1024).toFixed(1);
-  const totalMB = (quota  / 1024 / 1024).toFixed(0);
-  const pct     = Math.min((usage / quota) * 100, 100).toFixed(1);
-  const info    = document.getElementById('offline-storage-info');
-  const text    = document.getElementById('offline-storage-text');
-  const bar     = document.getElementById('offline-storage-bar');
-  if (info) info.style.display = 'flex';
-  if (text) text.textContent   = `Storage: ${usedMB}MB used of ${totalMB}MB (${pct}%)`;
-  if (bar)  bar.style.width    = pct + '%';
-}
-
-// Wait for OfflineManager to be ready before loading
+/* Wait for OfflineManager (loaded via /static/js/offline.js in base.html head) */
 function waitForOfflineManager(attempts) {
   if (typeof OfflineManager !== 'undefined') {
     loadOfflinePage();
   } else if (attempts > 0) {
-    setTimeout(() => waitForOfflineManager(attempts - 1), 200);
+    window._offlineWaitTimer = setTimeout(function() {
+      /* Guard: if we navigated away, the grid element no longer exists */
+      if (!document.getElementById('offline-grid')) return;
+      waitForOfflineManager(attempts - 1);
+    }, 200);
   } else {
-    document.getElementById('offline-track-count').textContent = 'Offline support not available';
-    document.getElementById('offline-empty').style.display = 'block';
+    var el = document.getElementById('offline-track-count');
+    if (el) el.textContent = 'Offline support not available';
+    var em = document.getElementById('offline-empty');
+    if (em) em.style.display = 'block';
   }
 }
-waitForOfflineManager(20);
+
+waitForOfflineManager(25);
 </script>

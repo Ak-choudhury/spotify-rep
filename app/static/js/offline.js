@@ -1,224 +1,169 @@
 /* ============================================================
-   Quran Player — Offline Manager (offline.js)
-   Registers SW, manages downloads, drives offline playlist UI
+   OfflineManager — client-side interface for offline audio
+   Served at /static/js/offline.js (loaded by base.html head)
+
+   Responsibilities:
+   - Maintains a localStorage index of downloaded track metadata
+     (name, artist) keyed by trackId string.
+   - Coordinates with the Service Worker (sw.js) via postMessage
+     to download / delete audio+thumb blobs into IndexedDB.
+   - Exposes OfflineManager global used by offline_partial.html
+     and playlist_partial.html.
    ============================================================ */
 
 window.OfflineManager = (function() {
+  var META_KEY = 'qp_offline_meta';
 
-  let _sw = null;  // ServiceWorkerRegistration
-  let _downloadedIds = new Set();
-  let _pendingCallbacks = {};  // trackId -> { onProgress, onComplete, onError }
+  /* ── localStorage helpers ── */
+  function _getMeta() {
+    try { return JSON.parse(localStorage.getItem(META_KEY) || '{}'); }
+    catch(e) { return {}; }
+  }
+  function _saveMeta(m) {
+    try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch(e) {}
+  }
 
-  /* ── IndexedDB meta store (track info for offline playlist) ── */
-  const DB_NAME    = 'quran-offline';
-  const DB_VERSION = 1;
-
-  function openDB() {
-    return new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = e => {
-        const db = e.target.result;
+  /* ── Open IndexedDB (mirrors schema in sw.js) ── */
+  function _openDB() {
+    return new Promise(function(resolve, reject) {
+      var req = indexedDB.open('quran-offline', 1);
+      req.onupgradeneeded = function(e) {
+        var db = e.target.result;
         if (!db.objectStoreNames.contains('audio'))  db.createObjectStore('audio');
         if (!db.objectStoreNames.contains('thumbs')) db.createObjectStore('thumbs');
         if (!db.objectStoreNames.contains('meta'))   db.createObjectStore('meta');
       };
-      req.onsuccess = e => resolve(e.target.result);
-      req.onerror   = e => reject(e.target.error);
+      req.onsuccess = function(e) { resolve(e.target.result); };
+      req.onerror   = function(e) { reject(e.target.error); };
     });
   }
 
-  async function saveMeta(trackId, meta) {
-    const db = await openDB();
-    return new Promise((res, rej) => {
-      const tx  = db.transaction('meta', 'readwrite');
-      tx.objectStore('meta').put(meta, String(trackId));
-      tx.oncomplete = res;
-      tx.onerror    = rej;
-    });
+  /* ── getDownloadedTracks() → Promise<{ trackId: {name, artist} }> ──
+     Cross-references localStorage meta with what's actually stored in
+     IndexedDB so stale entries are excluded.
+  ── */
+  function getDownloadedTracks() {
+    var localMeta = _getMeta();
+    return _openDB()
+      .then(function(db) {
+        return new Promise(function(resolve) {
+          if (!db.objectStoreNames.contains('audio')) {
+            db.close();
+            resolve({});
+            return;
+          }
+          var tx  = db.transaction('audio', 'readonly');
+          var req = tx.objectStore('audio').getAllKeys();
+          req.onsuccess = function(e) {
+            var keys   = (e.target.result || []).map(String);
+            var result = {};
+            keys.forEach(function(k) {
+              result[k] = localMeta[k] || { name: 'Track ' + k, artist: 'Unknown' };
+            });
+            /* Prune localStorage of entries no longer in IDB */
+            var pruned = {};
+            keys.forEach(function(k) { pruned[k] = localMeta[k] || result[k]; });
+            _saveMeta(pruned);
+            db.close();
+            resolve(result);
+          };
+          req.onerror = function() {
+            db.close();
+            resolve(localMeta);
+          };
+        });
+      })
+      .catch(function() { return localMeta; });
   }
 
-  async function getAllMeta() {
-    const db = await openDB();
-    return new Promise((res, rej) => {
-      const tx      = db.transaction('meta', 'readonly');
-      const store   = tx.objectStore('meta');
-      const results = {};
-      const req     = store.openCursor();
-      req.onsuccess = e => {
-        const cursor = e.target.result;
-        if (cursor) { results[cursor.key] = cursor.value; cursor.continue(); }
-        else res(results);
-      };
-      req.onerror = e => rej(e.target.error);
-    });
-  }
-
-  async function deleteMeta(trackId) {
-    const db = await openDB();
-    return new Promise((res, rej) => {
-      const tx = db.transaction('meta', 'readwrite');
-      tx.objectStore('meta').delete(String(trackId));
-      tx.oncomplete = res;
-      tx.onerror    = rej;
-    });
-  }
-
-  /* ── Register Service Worker ── */
-  async function init() {
-    if (!('serviceWorker' in navigator)) {
-      console.warn('Service Workers not supported');
-      return;
-    }
-    try {
-      _sw = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
-      await navigator.serviceWorker.ready;
-      console.log('SW registered');
-
-      // Listen for SW messages
-      navigator.serviceWorker.addEventListener('message', _handleSWMessage);
-
-      // Load downloaded IDs
-      await _refreshDownloadedList();
-      _updateSidebarBadge();
-
-    } catch(err) {
-      console.error('SW registration failed:', err);
-    }
-  }
-
-  function _getSW() {
-    // controller is null on first load until SW activates
-    return navigator.serviceWorker.controller || null;
-  }
-
-  function _handleSWMessage(event) {
-    const { type, trackId, pct, received, total } = event.data;
-    const cb = _pendingCallbacks[trackId];
-
-    if (type === 'DOWNLOAD_PROGRESS' && cb?.onProgress) {
-      cb.onProgress(pct, received, total);
-    }
-    if (type === 'DOWNLOAD_COMPLETE') {
-      _downloadedIds.add(String(trackId));
-      _updateSidebarBadge();
-      if (cb?.onComplete) cb.onComplete();
-      delete _pendingCallbacks[trackId];
-    }
-    if (type === 'DOWNLOAD_ERROR' && cb?.onError) {
-      cb.onError(event.data.error);
-      delete _pendingCallbacks[trackId];
-    }
-    if (type === 'DELETE_COMPLETE') {
-      _downloadedIds.delete(String(trackId));
-      _updateSidebarBadge();
-    }
-    if (type === 'DOWNLOADED_LIST') {
-      _downloadedIds = new Set(event.data.keys.map(String));
-      _updateSidebarBadge();
-    }
-  }
-
-  async function _refreshDownloadedList() {
-    const sw = _getSW();
-    if (sw) sw.postMessage({ type: 'GET_DOWNLOADED' });
-  }
-
-  function _updateSidebarBadge() {
-    const badge = document.getElementById('offline-badge');
-    if (badge) {
-      badge.textContent = _downloadedIds.size;
-      badge.style.display = _downloadedIds.size > 0 ? 'inline-block' : 'none';
-    }
-  }
-
-  /* ── Public: download a track ── */
-  async function download(trackId, audioUrl, thumbUrl, meta, callbacks) {
-    // Wait up to 3s for SW controller to become available
-    let sw = _getSW();
-    if (!sw) {
-      await new Promise(res => setTimeout(res, 1500));
-      sw = _getSW();
-    }
-    if (!sw) {
-      // SW not yet controlling — fall back to blob preload in memory
-      console.warn('SW not ready, falling back to in-memory preload');
-      _fallbackPreload(trackId, audioUrl, thumbUrl, meta, callbacks);
-      return;
-    }
-
-    _pendingCallbacks[trackId] = callbacks || {};
-
-    // Save metadata immediately so offline playlist can show it
-    saveMeta(trackId, { ...meta, downloadedAt: Date.now() });
-
-    sw.postMessage({ type: 'DOWNLOAD_TRACK', trackId: String(trackId), audioUrl, thumbUrl });
-  }
-
-  /* ── Public: delete a downloaded track ── */
-  function deleteTrack(trackId) {
-    const sw = _getSW();
-    if (sw) sw.postMessage({ type: 'DELETE_TRACK', trackId: String(trackId) });
-    deleteMeta(trackId);
-    _downloadedIds.delete(String(trackId));
-    _updateSidebarBadge();
-  }
-
-  /* ── Public: is track downloaded? ── */
+  /* ── isDownloaded(trackId) → bool (synchronous, uses localStorage) ── */
   function isDownloaded(trackId) {
-    return _downloadedIds.has(String(trackId));
+    return String(trackId) in _getMeta();
   }
 
-  /* ── Public: get all downloaded track metadata ── */
-  async function getDownloadedTracks() {
-    return await getAllMeta();
-  }
+  /* ── download(trackId, audioUrl, thumbUrl, meta, callbacks) ──
+     meta      = { name, artist }
+     callbacks = { onProgress(pct, received, total), onComplete(), onError(msg) }
+  ── */
+  function download(trackId, audioUrl, thumbUrl, meta, callbacks) {
+    callbacks = callbacks || {};
 
-  /* Fallback: in-memory blob (used on first load before SW activates) */
-  async function _fallbackPreload(trackId, audioUrl, thumbUrl, meta, callbacks) {
-    try {
-      const res    = await fetch(audioUrl);
-      const total  = parseInt(res.headers.get('Content-Length') || '0');
-      const reader = res.body.getReader();
-      const chunks = [];
-      let received = 0;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        received += value.length;
-        const pct = total ? Math.round((received / total) * 100) : 0;
-        callbacks?.onProgress?.(pct, received, total);
+    if (!navigator.serviceWorker) {
+      if (callbacks.onError) callbacks.onError('Service Worker not supported');
+      return;
+    }
+    if (!navigator.serviceWorker.controller) {
+      /* SW not yet controlling — try again shortly */
+      setTimeout(function() { download(trackId, audioUrl, thumbUrl, meta, callbacks); }, 500);
+      return;
+    }
+
+    /* Optimistically record meta so isDownloaded() returns true immediately */
+    var m = _getMeta();
+    m[String(trackId)] = { name: meta.name || '', artist: meta.artist || '' };
+    _saveMeta(m);
+
+    /* Listen for progress / completion from SW */
+    var tid = String(trackId);
+    function onMessage(e) {
+      var d = e.data;
+      if (!d || String(d.trackId) !== tid) return;
+
+      if (d.type === 'DOWNLOAD_PROGRESS') {
+        if (callbacks.onProgress) callbacks.onProgress(d.pct || 0, d.received || 0, d.total || 0);
+
+      } else if (d.type === 'DOWNLOAD_COMPLETE') {
+        navigator.serviceWorker.removeEventListener('message', onMessage);
+        if (callbacks.onComplete) callbacks.onComplete();
+
+      } else if (d.type === 'DOWNLOAD_ERROR') {
+        navigator.serviceWorker.removeEventListener('message', onMessage);
+        /* Revert optimistic meta entry on failure */
+        var mx = _getMeta();
+        delete mx[tid];
+        _saveMeta(mx);
+        if (callbacks.onError) callbacks.onError(d.error || 'Download failed');
       }
-      // Store audio + thumbnail in IDB directly from page context
-      const db = await openDB();
-      const audioBlob = new Blob(chunks, { type: 'audio/mpeg' });
+    }
+    navigator.serviceWorker.addEventListener('message', onMessage);
 
-      // Fetch thumbnail
-      let thumbBlob = null;
-      try {
-        const tr = await fetch(thumbUrl);
-        if (tr.ok) thumbBlob = await tr.blob();
-      } catch(e) {}
+    navigator.serviceWorker.controller.postMessage({
+      type:     'DOWNLOAD_TRACK',
+      trackId:  trackId,
+      audioUrl: audioUrl,
+      thumbUrl: thumbUrl
+    });
+  }
 
-      await new Promise((res, rej) => {
-        const stores = thumbBlob ? ['audio', 'thumbs', 'meta'] : ['audio', 'meta'];
-        const tx = db.transaction(stores, 'readwrite');
-        tx.objectStore('audio').put(audioBlob, String(trackId));
-        if (thumbBlob) tx.objectStore('thumbs').put(thumbBlob, String(trackId));
-        tx.objectStore('meta').put({ ...meta, downloadedAt: Date.now() }, String(trackId));
-        tx.oncomplete = res; tx.onerror = rej;
+  /* ── deleteTrack(trackId) ── */
+  function deleteTrack(trackId) {
+    /* Remove from localStorage immediately */
+    var m = _getMeta();
+    delete m[String(trackId)];
+    _saveMeta(m);
+
+    /* Tell SW to remove blobs from IndexedDB */
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.controller.postMessage({
+        type:    'DELETE_TRACK',
+        trackId: trackId
       });
-      _downloadedIds.add(String(trackId));
-      _updateSidebarBadge();
-      callbacks?.onComplete?.();
-    } catch(err) {
-      callbacks?.onError?.(err.message);
+    } else {
+      /* SW not ready: delete directly from IDB */
+      _openDB().then(function(db) {
+        var tx = db.transaction(['audio', 'thumbs'], 'readwrite');
+        tx.objectStore('audio').delete(String(trackId));
+        tx.objectStore('thumbs').delete(String(trackId));
+        tx.oncomplete = function() { db.close(); };
+      }).catch(function(){});
     }
   }
 
-  return { init, download, deleteTrack, isDownloaded, getDownloadedTracks, refresh: _refreshDownloadedList };
-
+  /* Public API */
+  return {
+    getDownloadedTracks: getDownloadedTracks,
+    isDownloaded:        isDownloaded,
+    download:            download,
+    deleteTrack:         deleteTrack
+  };
 })();
-
-/* Auto-init when script loads */
-document.addEventListener('DOMContentLoaded', () => OfflineManager.init());
