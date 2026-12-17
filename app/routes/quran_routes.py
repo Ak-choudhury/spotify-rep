@@ -41,6 +41,7 @@ def track_reading(track_id):
         "id": track.id, "name": track.name, "artist": track.artist,
         "surahs": _track_surahs(track),
         "timings": timings,                       # [[surah, ayah, seconds], ...]
+        "source": track.timings_source,           # "auto" = synced by the aligner
         "can_edit": bool(getattr(current_user, "is_admin", False)),
     })
 
@@ -53,6 +54,7 @@ def set_track_surahs(track_id):
     nums = [int(x) for x in str(raw).replace(" ", ",").split(",") if x.strip().isdigit() and 1 <= int(x) <= 114]
     track.surahs = ",".join(map(str, nums))
     track.ayah_timings = None          # old timings belong to the old surah list
+    track.timings_source = None        # let the aligner redo it
     db.session.commit()
     return jsonify({"ok": True, "surahs": nums})
 
@@ -65,6 +67,7 @@ def track_anchor(track_id):
     track = Track.query.get_or_404(track_id)
     if request.method == "DELETE":
         track.ayah_timings = None
+        track.timings_source = None    # queue it for the automatic aligner again
         db.session.commit()
         return jsonify({"ok": True, "timings": []})
     d = request.get_json(force=True) or {}
@@ -77,5 +80,20 @@ def track_anchor(track_id):
     timings.append([s, a, t])
     timings.sort(key=lambda x: x[2])
     track.ayah_timings = json.dumps(timings)
+    track.timings_source = "admin"
     db.session.commit()
     return jsonify({"ok": True, "timings": timings})
+
+
+@quran_bp.route("/api/admin/align-status")
+@admin_required
+def align_status():
+    """Progress of the automatic aligner (aligner/align.py)."""
+    from sqlalchemy import func
+    rows = dict(db.session.query(Track.timings_source, func.count(Track.id))
+                .filter(Track.media_type != "video").group_by(Track.timings_source).all())
+    return jsonify({
+        "auto": rows.get("auto", 0), "admin": rows.get("admin", 0),
+        "failed": rows.get("auto-failed", 0), "waiting": rows.get(None, 0),
+        "total": sum(rows.values()),
+    })

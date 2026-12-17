@@ -76,7 +76,7 @@
 .vlib-box-hd span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .vlib-box button { background: var(--surface2); border: 1px solid var(--border); color: inherit; border-radius: 8px; padding: 5px 10px; cursor: pointer; }
 .vlib-box video { width: 100%; max-height: 70vh; background: #000; display: block; }
-@media (max-width: 640px) { .vlib-grid { grid-template-columns: 1fr 1fr; gap: 10px; } }
+@media (max-width: 640px) { .vlib-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; } }
 </style>
 
 <script>

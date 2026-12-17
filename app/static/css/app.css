@@ -344,8 +344,14 @@ body.reader-open #reader { transform: none; opacity: 1; visibility: visible; poi
    Mobile (≤ 700px): mini player + bottom navigation
    ===================================================================== */
 #mnav { display: none; }
-@media (max-width: 700px) {
+/* Phones in portrait AND phones turned sideways (short landscape screens) */
+@media (max-width: 700px), (max-height: 500px) and (orientation: landscape) and (max-width: 1100px) {
   :root { --player-h: 66px; --mnav-h: 60px; }
+  /* sidebar slides in from the left (base.html only did this below 700px wide) */
+  #sidebar { position: fixed; top: 0; left: 0; bottom: 0; z-index: 1003; transform: translateX(-100%); transition: transform .25s ease; }
+  #sidebar.open { transform: translateX(0); }
+  #sb-overlay.on { display: block; z-index: 1002; }
+  #menu-toggle { display: flex; }
   .m-only { display: flex !important; }
   #app { padding-bottom: calc(var(--player-h) + var(--mnav-h) + env(safe-area-inset-bottom, 0)); }
   #content { padding: 14px 14px 28px; }
@@ -380,6 +386,7 @@ body.reader-open #reader { transform: none; opacity: 1; visibility: visible; poi
   #player-seek::-webkit-slider-thumb { width: 0; height: 0; box-shadow: none; }
   .p-main { display: flex !important; flex-direction: row !important; align-items: center; padding: 8px 8px 8px 8px !important; flex: 1; }
   .p-info { flex: 1; width: auto !important; margin: 0; padding: 0; gap: 10px; }
+  .p-info .p-meta { flex: 1; min-width: 0; }
   .p-info:hover { background: none; }
   #p-thumb { width: 46px; height: 46px; border-radius: 9px; }
   .p-controls, .p-right, .p-vol-mobile { display: none !important; }
@@ -409,7 +416,7 @@ body.reader-open #reader { transform: none; opacity: 1; visibility: visible; poi
   #privacy-note { left: 8px; right: 8px; max-width: none; }
 
   /* cards: 2 columns, compact actions */
-  #content .track-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  #content .track-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   #content .track-card { padding: 8px; border-radius: 14px; }
   #content .card-overlay { opacity: 1; background: none; }
   #content .card-overlay svg { width: 36px; height: 36px; padding: 10px 9px 10px 11px; transform: none; }
@@ -425,7 +432,36 @@ body.reader-open #reader { transform: none; opacity: 1; visibility: visible; poi
   .mu-tools select { max-width: 46%; }
   .mu-hint { display: none; }
 }
-@media (min-width: 701px) and (max-width: 1100px) {
+/* Phone turned sideways: no bottom bar (height is precious), smaller cards */
+@media (max-height: 500px) and (orientation: landscape) and (max-width: 1100px) {
+  :root { --mnav-h: 0px; --player-h: 60px; }
+  #mnav { display: none !important; }
+  #topbar { padding: 6px 12px; }
+  #topbar .tab-bar { display: flex; }
+  #content { padding: 10px 16px 20px; }
+  #content .track-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+  #content .track-card { padding: 6px; }
+  #content .card-name { font-size: 12.5px; }
+  #content .card-artist { font-size: 11.5px; }
+  #content .af-circle { width: 74px !important; height: 74px !important; }
+  #content .stat-card { width: 112px; }
+  #content .lib-hd { margin: 2px 0 10px; }
+  #content .home-section { margin-bottom: 16px; }
+  #content .vlib-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+  #player { margin: 0 12px; }
+  #p-thumb { width: 40px; height: 40px; }
+  /* reader: side-by-side header, controls inline */
+  body.reader-open #reader { bottom: calc(86px + env(safe-area-inset-bottom, 0)); }
+  .rd-top { flex-wrap: nowrap; padding: 6px 14px; }
+  .rd-now img { width: 38px; height: 38px; }
+  .rd-tools { width: auto; }
+  .rd-controls { padding: 2px 0; gap: 14px; }
+  .rd-controls .ctrl { width: 38px; height: 38px; }
+  .rd-controls .rd-play { width: 46px; height: 46px; }
+  .rd-note { display: none; }
+  .mu-page { min-height: 0; }
+}
+@media (min-width: 701px) and (max-width: 1100px) and (min-height: 501px) {
   :root { --sidebar-w: 220px; }
   #content { padding: 20px 20px 36px; }
 }

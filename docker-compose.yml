@@ -27,3 +27,29 @@ services:
       - ./data:/app/data
       - ./thumbnails:/app/thumbnails
     restart: unless-stopped
+
+  # Automatic ayah syncing for the read-along (optional; start with
+  #   docker compose --profile align up -d --build aligner )
+  # Listens to each recitation with a Qur'an speech model and saves when every
+  # ayah starts. Runs at low priority; limit it with ALIGN_CPUS / ALIGN_HOURS in .env.
+  aligner:
+    build:
+      context: .
+      dockerfile: aligner/Dockerfile
+    container_name: spotify-rep-aligner
+    profiles: ["align"]
+    environment:
+      - DB_PATH=/data/music.db
+      - ALIGN_THREADS=${ALIGN_THREADS:-2}
+      - ALIGN_HOURS=${ALIGN_HOURS:-0-24}
+      - TZ=Europe/London
+    volumes:
+      - /mnt/nas/quran:/music:ro
+      - ./data:/data
+      - aligner-models:/root/.cache/huggingface
+    cpus: "${ALIGN_CPUS:-2}"
+    restart: unless-stopped
+
+volumes:
+  aligner-models:
+

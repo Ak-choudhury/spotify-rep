@@ -39,6 +39,7 @@ window.Reader = (function() {
         if (!st.track || st.track.id !== myId) return;
         if (!info) { renderEmpty('The text for this recitation is not available.'); return; }
         st.server = (info.timings || []);
+        st.source = info.source || null;
         st.canEdit = info.can_edit;
         try { st.local = JSON.parse(get(LS_ANCH + myId, '[]')); } catch (e) { st.local = []; }
         var local = get('qp_rd_surahs_' + myId, '');
@@ -154,7 +155,7 @@ window.Reader = (function() {
   function updateSyncBar() {
     if (!st.units.length) { syncEl.innerHTML = ''; return; }
     var exact = st.server.length >= Math.max(2, Math.floor(st.units.length * 0.6));
-    var mode = exact ? '<span class="sync-dot ok"></span>Synced to the recitation'
+    var mode = exact ? '<span class="sync-dot ok"></span>' + (st.source === 'auto' ? 'Synced automatically' : 'Synced to the recitation')
              : (st.server.length || st.local.length) ? '<span class="sync-dot mid"></span>Partly synced — estimated between sync points'
              : '<span class="sync-dot"></span>Estimated position';
     syncEl.innerHTML = '<span class="sync-mode">' + mode + '</span>' +

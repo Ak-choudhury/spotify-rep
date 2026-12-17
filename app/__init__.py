@@ -106,6 +106,8 @@ def create_app() -> Flask:
                     conn.execute(text("ALTER TABLE track ADD COLUMN surahs VARCHAR(200)"))
                 if "ayah_timings" not in cols:
                     conn.execute(text("ALTER TABLE track ADD COLUMN ayah_timings TEXT"))
+                if "timings_source" not in cols:
+                    conn.execute(text("ALTER TABLE track ADD COLUMN timings_source VARCHAR(20)"))
         except Exception as e:
             print("Schema check skipped:", e)
 

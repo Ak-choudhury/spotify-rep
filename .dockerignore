@@ -1,0 +1,13 @@
+# Keep secrets, databases, media and git history out of Docker images
+.git
+.env
+.env.*
+!.env.example
+data/
+instance/
+thumbnails/
+music/
+**/__pycache__/
+*.patch
+*.db
+*.db.bak
