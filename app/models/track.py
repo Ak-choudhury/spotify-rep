@@ -22,3 +22,5 @@ class Track(db.Model):
     ayah_timings   = db.Column(db.Text, nullable=True)
     # Where ayah_timings came from: "auto" (aligner), "admin" (taps), "auto-failed"
     timings_source = db.Column(db.String(20), nullable=True)
+    # Per-word start times from the aligner: JSON {"surah:ayah": [seconds or null, ...]}
+    word_timings   = db.Column(db.Text, nullable=True)

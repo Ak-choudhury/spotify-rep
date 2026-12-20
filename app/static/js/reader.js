@@ -40,6 +40,7 @@ window.Reader = (function() {
         if (!info) { renderEmpty('The text for this recitation is not available.'); return; }
         st.server = (info.timings || []);
         st.source = info.source || null;
+        st.words = info.words || null;            /* {'s:a': [seconds per word]} from the aligner */
         st.canEdit = info.can_edit;
         try { st.local = JSON.parse(get(LS_ANCH + myId, '[]')); } catch (e) { st.local = []; }
         var local = get('qp_rd_surahs_' + myId, '');
@@ -53,6 +54,7 @@ window.Reader = (function() {
     st.surahs = nums;
     return Promise.all([QuranData.meta()].concat(nums.map(QuranData.surah))).then(function(res) {
       var meta = res[0], list = res.slice(1), html = '', units = [], cum = W_INTRO;
+      st.data = {}; list.forEach(function(d) { st.data[d.n] = d; });
       list.forEach(function(d, k) {
         var info = meta.surahs[d.n - 1];
         html += QuranData.surahHeader(info);
@@ -63,8 +65,11 @@ window.Reader = (function() {
           cum += w;
           var tr = st.trans === 'off' ? '' :
             '<p class="rv-tr" dir="ltr">' + QuranData.esc(d[st.trans][i]) + '</p>';
+          var toks = QuranData.tokens(ar), spans = toks.map(function(w, t) {
+            return '<span class="w" data-t="' + t + '">' + w + '</span>';
+          }).join(' ');
           html += '<div class="rv" data-i="' + idx + '">' +
-                    '<p class="rv-ar"><span class="rv-txt">' + ar + '</span> <span class="rv-num">' + QuranData.ayahMark(a) + '</span></p>' +
+                    '<p class="rv-ar"><span class="rv-txt">' + spans + '</span> <span class="rv-num">' + QuranData.ayahMark(a) + '</span></p>' +
                     tr +
                   '</div>';
         });
@@ -172,6 +177,7 @@ window.Reader = (function() {
     if (!force && now - lastTick < 250) return;
     lastTick = now;
     var i = indexAt(aud.currentTime || 0);
+    glowWord(i);
     if (i === st.cur && !force) return;
     var prev = body.querySelector('.rv.now'); if (prev) prev.classList.remove('now');
     st.cur = i;
@@ -182,6 +188,48 @@ window.Reader = (function() {
     if (document.body.classList.contains('reader-open') && Date.now() - st.lastUserScroll > 4000) {
       el.scrollIntoView({ block: 'center', behavior: force ? 'auto' : 'smooth' });
     }
+  }
+
+  /* Word glow — only where the aligner measured real word times */
+  var lastWordEl = null;
+  function glowWord(i) {
+    var u = st.units[i], el = null;
+    if (u && st.words) {
+      var times = st.words[u.s + ':' + u.a];
+      if (times && times.length) {
+        var t = aud.currentTime || 0, k = -1;
+        for (var j = 0; j < times.length; j++) if (times[j] !== null && times[j] <= t) k = j;
+        if (k >= 0) {
+          var rv = body.querySelector('.rv[data-i="' + i + '"]');
+          if (rv) { rv.classList.add('has-words'); el = rv.querySelectorAll('.w')[k] || null; }
+        }
+      }
+    }
+    if (el === lastWordEl) return;
+    if (lastWordEl) lastWordEl.classList.remove('now');
+    if (el) el.classList.add('now');
+    lastWordEl = el;
+  }
+
+  function toggleWbw(i) {
+    var rv = body.querySelector('.rv[data-i="' + i + '"]'), u = st.units[i];
+    if (!rv || !u) return;
+    var old = rv.querySelector('.rv-wbw');
+    if (old) { old.remove(); return; }
+    var d = st.data[u.s], toks = QuranData.tokens(d.ar[u.a - 1]), w = (d.w && d.w[u.a - 1]) || [];
+    var box = document.createElement('div');
+    box.className = 'rv-wbw';
+    box.innerHTML = toks.map(function(t, k) {
+      var e = w[k] || ['', ''];
+      return '<div class="wb" data-k="' + k + '"><span class="wb-ar">' + t + '</span><span class="wb-tl">' + QuranData.esc(e[1]) +
+             '</span><span class="wb-tr">' + QuranData.esc(e[0]) + '</span></div>';
+    }).join('');
+    box.addEventListener('click', function(ev) {
+      ev.stopPropagation();
+      var wb = ev.target.closest('.wb'); if (!wb) return;
+      QuranData.playWord(u.s, u.a, +wb.dataset.k, w[+wb.dataset.k]);
+    });
+    rv.appendChild(box);
   }
 
   /* ── Ayah actions ───────────────────────────────────────── */
@@ -197,11 +245,16 @@ window.Reader = (function() {
     var bar = document.createElement('div');
     bar.className = 'rv-actions'; bar.dir = 'ltr';
     bar.innerHTML = '<button data-act="here">⟲ The reciter is here now</button>' +
-                    '<button data-act="play">▶ Play from this ayah</button>';
+                    '<button data-act="play">▶ Play from this ayah</button>' +
+                    '<button data-act="wbw">Word by word</button>';
     rv.appendChild(bar);
   }
   function doAction(kind) {
     var u = st.units[st.sel]; if (!u) return;
+    if (kind === 'wbw') {
+      var sel = st.sel, bar0 = body.querySelector('.rv-actions'); if (bar0) bar0.remove();
+      st.sel = -1; toggleWbw(sel); return;
+    }
     if (kind === 'play') {
       aud.currentTime = Math.max(0, timeAt(u.start));
       if (aud.paused) togglePlay();

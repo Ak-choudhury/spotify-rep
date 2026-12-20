@@ -13,7 +13,11 @@ RUN mkdir -p /model && ( \
 
 # ── Stage 2: small runtime image ──
 FROM python:3.11-slim
-RUN pip install --no-cache-dir "faster-whisper>=1.0,<2"
+# GPU=1 adds NVIDIA's CUDA libraries (cuBLAS + cuDNN 9) for a GeForce card such as the GTX 1650
+ARG GPU=0
+RUN pip install --no-cache-dir "faster-whisper>=1.0,<2" \
+ && if [ "$GPU" = "1" ]; then pip install --no-cache-dir "nvidia-cublas-cu12" "nvidia-cudnn-cu12>=9,<10"; fi
+ENV LD_LIBRARY_PATH=/usr/local/lib/python3.11/site-packages/nvidia/cublas/lib:/usr/local/lib/python3.11/site-packages/nvidia/cudnn/lib
 WORKDIR /app
 COPY --from=convert /model /model
 COPY app/static/quran /quran

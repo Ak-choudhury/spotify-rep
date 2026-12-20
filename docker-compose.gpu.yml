@@ -1,0 +1,17 @@
+# Run the ayah-sync worker on an NVIDIA GPU (e.g. GTX 1650).
+# Needs the NVIDIA driver + NVIDIA Container Toolkit on this machine (check: nvidia-smi).
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile align up -d --build aligner
+services:
+  aligner:
+    build:
+      args:
+        GPU: "1"
+    environment:
+      - ALIGN_DEVICE=cuda
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

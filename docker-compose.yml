@@ -1,7 +1,7 @@
 services:
-  spotify-rep:
+  quran-app:
     build: .
-    container_name: spotify-rep
+    container_name: quran-app
     ports:
       - "5000:5000"
     environment:
@@ -36,7 +36,7 @@ services:
     build:
       context: .
       dockerfile: aligner/Dockerfile
-    container_name: spotify-rep-aligner
+    container_name: quran-aligner
     profiles: ["align"]
     environment:
       - DB_PATH=/data/music.db

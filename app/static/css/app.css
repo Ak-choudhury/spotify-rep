@@ -334,6 +334,55 @@ body.reader-open #reader { transform: none; opacity: 1; visibility: visible; poi
 .mu-ayah-tr { padding: 10px 0; border-bottom: 1px solid #e3d6b8; }
 .mu-ayah-tr:last-child { border-bottom: 0; }
 .mu-tr { direction: ltr; text-align: left; font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.65; color: #4b4232; margin-top: 2px; }
+/* 15-line page */
+.mushaf:not(.show-tr) .tr-only { display: none; }
+.mu-stage, .mu-page, .mu-body, .mu-line { min-width: 0; }
+.mu-page { max-width: 100%; }
+.mu-page.lines { --mu-line-font: 28px; padding: clamp(14px, 3vw, 34px) clamp(12px, 3.4vw, 40px); min-height: 0; }
+.mu-head { display: flex; justify-content: space-between; font-family: 'Amiri Quran', serif; font-size: 15px; color: #8a6a2a; border-bottom: 1px solid #dcc9a0; padding-bottom: 4px; margin-bottom: 6px; direction: rtl; }
+.mu-pageno { text-align: center; font-family: 'Amiri Quran', serif; font-size: 16px; color: #8a6a2a; margin-top: 6px; border-top: 1px solid #dcc9a0; padding-top: 4px; }
+.mu-body { display: flex; flex-direction: column; }
+.mu-line { font-family: 'Amiri Quran', 'Amiri', serif; font-size: var(--mu-line-font); line-height: 1.95; color: #1f1a12; direction: rtl; white-space: nowrap; overflow: hidden; }
+.mu-line.txt { display: flex; justify-content: space-between; align-items: baseline; gap: 0 .12em; }
+.mu-page.measuring .mu-line.txt { justify-content: flex-start; gap: .22em; overflow: visible; }
+.mu-page.opening .mu-line.txt { justify-content: center; gap: .22em; }
+.mu-page.opening .mu-body { justify-content: center; min-height: 52vh; }
+.mu-line.hdr { text-align: center; padding: 3px 0; }
+.mu-line.hdr .q-surah-ar { font-size: calc(var(--mu-line-font) * .82); }
+.mu-line.bsm { text-align: center; }
+.w { cursor: pointer; border-radius: 6px; transition: background .15s, color .15s; }
+.w:hover { background: rgba(154, 116, 40, .14); }
+.w.sel { background: rgba(47, 185, 138, .22); }
+#reader .w:hover { background: rgba(255, 255, 255, .06); }
+.rv .w.now { color: #fff; text-shadow: 0 0 14px rgba(47, 185, 138, .9), 0 0 2px rgba(47, 185, 138, .9); }
+.rv.now .w { color: #d6e6de; }
+.rv.now .w.now { color: #fff; }
+.rv.now.has-words .rv-ar { color: #b9cbc3; }
+
+/* Word card (tap a word) */
+#word-card {
+  position: fixed; z-index: 1600; left: 50%; bottom: calc(var(--player-h) + var(--mnav-h) + 18px);
+  transform: translate(-50%, 20px); opacity: 0; visibility: hidden; pointer-events: none;
+  width: min(360px, calc(100vw - 24px)); padding: 18px 18px 16px; border-radius: 18px; text-align: center;
+  background: rgba(17, 24, 21, .98); border: 1px solid var(--border); box-shadow: var(--shadow); backdrop-filter: blur(16px);
+  transition: transform .2s ease, opacity .2s ease, visibility .2s;
+}
+#word-card.on { transform: translate(-50%, 0); opacity: 1; visibility: visible; pointer-events: auto; }
+.wc-x { position: absolute; top: 8px; right: 10px; background: none; border: 0; color: var(--muted); font-size: 15px; }
+.wc-ar { font-family: 'Amiri Quran', serif; font-size: 40px; line-height: 1.7; color: #fff; }
+.wc-tl { color: var(--gold); font-size: 15px; font-style: italic; }
+.wc-tr { color: var(--text); font-size: 16px; font-weight: 600; margin-top: 4px; }
+.wc-ref { color: var(--muted); font-size: 11.5px; margin-top: 8px; }
+.wc-play { margin-top: 12px; border-radius: 999px; padding: 9px 18px; border: 0; background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+
+/* Word-by-word grid under an ayah in the reader */
+.rv-wbw { display: flex; flex-wrap: wrap; gap: 8px; direction: rtl; margin-top: 10px; }
+.rv-wbw .wb { display: flex; flex-direction: column; align-items: center; padding: 6px 10px; border-radius: 10px; background: var(--surface2); border: 1px solid var(--border); cursor: pointer; }
+.rv-wbw .wb:hover { border-color: var(--accent); }
+.rv-wbw .wb-ar { font-family: 'Amiri Quran', serif; font-size: 22px; line-height: 1.7; }
+.rv-wbw .wb-tl { font-size: 11px; color: var(--gold); direction: ltr; }
+.rv-wbw .wb-tr { font-size: 11.5px; color: var(--muted); direction: ltr; max-width: 140px; text-align: center; }
+
 .mu-foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 18px; font-size: 12.5px; color: var(--muted); }
 
 /* ── Video library tweaks ────────────────────────────────────────── */

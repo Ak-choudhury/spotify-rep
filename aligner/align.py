@@ -119,7 +119,7 @@ def find_start(words, candidates, probe=120):
     return best
 
 
-def align(words, sequence, start_ptr=0):
+def align(words, sequence, start_ptr=0, with_index=False):
     """words: [(normalised word, start_seconds)] from speech recognition.
     sequence: [(surah, ayah, [normalised words])] in recitation order.
     Returns [[surah, ayah, seconds], ...] for the ayat that were found.
@@ -190,13 +190,15 @@ def align(words, sequence, start_ptr=0):
     while end:
         j, ci = end
         s, a, _ = sequence[j]
-        out.append([s, a, round(words[cands[j][ci][0]][1], 2)])
+        out.append([s, a, round(words[cands[j][ci][0]][1], 2), cands[j][ci][0], j])
         end = back[j][ci]
     out.reverse()
     clean = []
     for x in out:                      # times must increase
         if not clean or x[2] > clean[-1][2]:
             clean.append(x)
+    if not with_index:
+        return [x[:3] for x in clean]
     return clean
 
 
@@ -232,7 +234,9 @@ def plan_and_align(words, surahs):
             total += sum(len(aw) for a, aw in surah_words(s) if (s, a) >= start)
             s += 1
     seq = build_sequence(surahs, start)
-    timings = align(words, seq, max(0, ptr - 2))
+    found = align(words, seq, max(0, ptr - 2), with_index=True)
+    timings = [x[:3] for x in found]
+    word_times = word_timings(words, seq, found)
     # coverage = ayat found / ayat that could fit in the audio
     expected = 0
     budget = len(words)
@@ -243,27 +247,143 @@ def plan_and_align(words, surahs):
         budget -= len(aw)
     coverage = len(timings) / max(1, expected)
     used = sorted({t[0] for t in timings}) or surahs
+    plan_and_align.word_times = word_times
     return used, timings, coverage
+
+
+def word_timings(words, seq, found):
+    """Start time of every word of every matched ayah: {"s:a": [t or None, ...]}.
+    Inside each ayah the recognised words are matched in order; a word that
+    wasn't recognised gets None and the reader simply skips its glow."""
+    out = {}
+    for n, (s, a, t, i0, j) in enumerate(found):
+        aw = seq[j][2]
+        i1 = found[n + 1][3] if n + 1 < len(found) else min(len(words), i0 + int(len(aw) * 1.6) + 4)
+        times, p = [], i0
+        for w in aw:
+            best, bi = 0.0, None
+            for i in range(p, min(i1, p + 4)):
+                sc = wsim(words[i][0], w)
+                if sc > best:
+                    best, bi = sc, i
+            if bi is not None and best >= 0.6:
+                times.append(round(words[bi][1], 2))
+                p = bi + 1
+            else:
+                times.append(None)
+        if times and times[0] is None:
+            times[0] = t
+        out[f"{s}:{a}"] = times
+    return out
 
 
 # ── Speech recognition ──────────────────────────────────────────────────
 _model = None
 
 
-def transcribe(path):
+def _load_model():
     global _model
-    from faster_whisper import WhisperModel
     if _model is None:
-        _model = WhisperModel(MODEL, device="cpu", compute_type="int8", cpu_threads=THREADS)
-    segments, _ = _model.transcribe(
-        path, language="ar", task="transcribe", beam_size=1, vad_filter=True,
-        word_timestamps=True, condition_on_previous_text=False,
-    )
-    words = []
+        from faster_whisper import WhisperModel
+        device = os.getenv("ALIGN_DEVICE", "auto")          # "cuda" for the GTX 1650, "cpu" otherwise
+        if device == "auto":
+            try:
+                import ctranslate2
+                device = "cuda" if ctranslate2.get_cuda_device_count() > 0 else "cpu"
+            except Exception:
+                device = "cpu"
+        compute = "int8_float16" if device == "cuda" else "int8"
+        try:
+            _model = WhisperModel(MODEL, device=device, compute_type=compute, cpu_threads=THREADS)
+        except Exception as e:            # e.g. GPU without fast float16: fall back
+            print(f"{device}/{compute} failed ({e}); trying float32", flush=True)
+            compute = "float32" if device == "cuda" else "int8"
+            _model = WhisperModel(MODEL, device=device, compute_type=compute, cpu_threads=THREADS)
+        print(f"Speech model loaded on {device} ({compute})", flush=True)
+    return _model
+
+
+def _words_from(segments, offset=0.0, min_prob=0.0):
+    out = []
     for seg in segments:
         for w in (seg.words or []):
+            if w.probability < min_prob:
+                continue
             for part in norm(w.word):
-                words.append((part, float(w.start)))
+                out.append((part, float(w.start) + offset, float(w.end) + offset))
+    return out
+
+
+def rms_envelope(audio, sr=16000, hop=0.02):
+    import numpy as np
+    n = int(sr * hop)
+    frames = len(audio) // n
+    if frames == 0:
+        return np.zeros(0)
+    a = audio[:frames * n].reshape(frames, n)
+    return np.sqrt((a.astype("float32") ** 2).mean(axis=1) + 1e-12)
+
+
+def voice_threshold(env):
+    import numpy as np
+    if not len(env):
+        return 0.0
+    noise, voice = np.percentile(env, 10), np.percentile(env, 70)
+    return noise + 0.25 * (voice - noise)
+
+
+def refine_onset(env, thr, t, hop=0.02, before=0.7, after=0.4):
+    """Move an ayah start to where the voice actually begins: the first loud
+    frame after the last pause frame in a window around the model's time."""
+    i0, i = int((t - before) / hop), int(t / hop)
+    i0, i, i2 = max(0, i0), min(len(env) - 1, max(0, i)), min(len(env) - 1, int((t + after) / hop))
+    if i2 <= i0:
+        return t
+    quiet = [k for k in range(i0, i + 1) if env[k] < thr]
+    if not quiet:
+        return t                      # no pause near here (continuous recitation): keep the model's time
+    k = quiet[-1] + 1
+    while k <= i2 and env[k] < thr:
+        k += 1
+    return round(k * hop, 2) if k <= i2 else t
+
+
+def fill_gaps(model, audio, words, env, thr, sr=16000, hop=0.02):
+    """Whisper sometimes skips a stretch (often the Basmalah). Re-transcribe
+    gaps of 1s+ that contain 0.6s+ of voice; keep only confident words."""
+    import numpy as np
+    bounds = [(0.0, words[0][1] if words else len(audio) / sr)]
+    bounds += [(words[k][2], words[k + 1][1]) for k in range(len(words) - 1)]
+    added = []
+    for a, b in bounds:
+        if b - a < 1.0:
+            continue
+        voiced = float((env[int(a / hop):int(b / hop)] >= thr).sum()) * hop
+        if voiced < 0.6:
+            continue
+        clip = audio[int(a * sr):int(b * sr)]
+        segs, _ = model.transcribe(clip, language="ar", beam_size=1, vad_filter=False,
+                                   word_timestamps=True, condition_on_previous_text=False)
+        added += _words_from(segs, offset=a, min_prob=0.9)
+    if added:
+        words = sorted(words + added, key=lambda w: w[1])
+    return words, len(added)
+
+
+def transcribe(path):
+    """Recognised words [(word, start, end)], plus the loudness envelope."""
+    from faster_whisper.audio import decode_audio
+    model = _load_model()
+    audio = decode_audio(path, sampling_rate=16000)
+    segments, _ = model.transcribe(
+        audio, language="ar", task="transcribe", beam_size=1, vad_filter=True,
+        word_timestamps=True, condition_on_previous_text=False,
+    )
+    words = _words_from(segments)
+    env = rms_envelope(audio)
+    thr = voice_threshold(env)
+    words, n_added = fill_gaps(model, audio, words, env, thr)
+    transcribe.env, transcribe.thr, transcribe.added = env, thr, n_added
     return words
 
 
@@ -286,13 +406,16 @@ def next_track(conn):
         LIMIT 1""").fetchone()
 
 
-def save(conn, tid, surahs, timings, source):
+def save(conn, tid, surahs, timings, source, word_times=None):
     # Don't overwrite anything an admin did while we were working
     row = conn.execute("SELECT timings_source FROM track WHERE id = ?", (tid,)).fetchone()
     if row and row["timings_source"] not in (None, "", "auto-failed"):
         return
-    conn.execute("UPDATE track SET ayah_timings = ?, timings_source = ?, surahs = COALESCE(NULLIF(?, ''), surahs) WHERE id = ?",
-                 (json.dumps(timings) if timings else None, source, ",".join(map(str, surahs)), tid))
+    conn.execute("UPDATE track SET ayah_timings = ?, word_timings = ?, timings_source = ?, "
+                 "surahs = COALESCE(NULLIF(?, ''), surahs) WHERE id = ?",
+                 (json.dumps(timings) if timings else None,
+                  json.dumps(word_times, separators=(",", ":")) if word_times else None,
+                  source, ",".join(map(str, surahs)), tid))
     conn.commit()
 
 
@@ -311,12 +434,24 @@ def process(conn, row, verbose=False):
     if not os.path.exists(row["file_path"]):
         save(conn, row["id"], [], [], "auto-failed")
         return "missing file"
-    words = transcribe(row["file_path"])
+    full = transcribe(row["file_path"])
+    words = [(w, st) for w, st, _ in full]
     used, timings, cov = plan_and_align(words, surahs)
+    wt = getattr(plan_and_align, "word_times", {})
+    env, thr = getattr(transcribe, "env", None), getattr(transcribe, "thr", 0)
+    if env is not None and len(env):
+        for x in timings:                       # ayah starts: from the sound itself
+            x[2] = refine_onset(env, thr, x[2])
+        for x in timings:
+            k = f"{x[0]}:{x[1]}"
+            if k in wt and wt[k]:
+                wt[k] = [w if w is None else refine_onset(env, thr, w, before=0.25, after=0.15) for w in wt[k]]
+                wt[k][0] = x[2]
     ok = len(timings) >= 2 and cov >= MIN_COVERAGE
-    save(conn, row["id"], used if ok else [], timings if ok else [], "auto" if ok else "auto-failed")
-    msg = (f"#{row['id']} {row['name'][:60]!r}: {len(words)} words, {len(timings)} ayat synced, "
-           f"coverage {cov:.0%}, surahs {used}, {time.time() - t0:.0f}s -> {'auto' if ok else 'failed'}")
+    save(conn, row["id"], used if ok else [], timings if ok else [], "auto" if ok else "auto-failed",
+         wt if ok else None)
+    msg = (f"#{row['id']} {row['name'][:60]!r}: {len(words)} words (+{getattr(transcribe, 'added', 0)} from gaps), "
+           f"{len(timings)} ayat synced, coverage {cov:.0%}, surahs {used}, {time.time() - t0:.0f}s -> {'auto' if ok else 'failed'}")
     if verbose:
         print(json.dumps(timings[:20]))
     return msg

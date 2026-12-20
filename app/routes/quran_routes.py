@@ -20,6 +20,13 @@ def mushaf_page():
                            surah=request.args.get("surah", type=int))
 
 
+def _json(raw):
+    try:
+        return json.loads(raw) if raw else None
+    except ValueError:
+        return None
+
+
 def _track_surahs(track):
     """Saved surahs for a track, detecting (and saving) them on first use."""
     if track.surahs is None:
@@ -42,6 +49,7 @@ def track_reading(track_id):
         "surahs": _track_surahs(track),
         "timings": timings,                       # [[surah, ayah, seconds], ...]
         "source": track.timings_source,           # "auto" = synced by the aligner
+        "words": _json(track.word_timings),       # {"s:a": [seconds per word]} or None
         "can_edit": bool(getattr(current_user, "is_admin", False)),
     })
 
@@ -54,6 +62,7 @@ def set_track_surahs(track_id):
     nums = [int(x) for x in str(raw).replace(" ", ",").split(",") if x.strip().isdigit() and 1 <= int(x) <= 114]
     track.surahs = ",".join(map(str, nums))
     track.ayah_timings = None          # old timings belong to the old surah list
+    track.word_timings = None
     track.timings_source = None        # let the aligner redo it
     db.session.commit()
     return jsonify({"ok": True, "surahs": nums})
@@ -67,6 +76,7 @@ def track_anchor(track_id):
     track = Track.query.get_or_404(track_id)
     if request.method == "DELETE":
         track.ayah_timings = None
+        track.word_timings = None
         track.timings_source = None    # queue it for the automatic aligner again
         db.session.commit()
         return jsonify({"ok": True, "timings": []})

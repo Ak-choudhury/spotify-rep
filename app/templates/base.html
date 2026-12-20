@@ -2011,7 +2011,7 @@ window.cardTrack = function(el) {
 
 window.addToQueue = function(track) {
   /* track must be { id, name, artist, audioUrl, thumbUrl }.
-     Like Spotify: queued tracks play next (after anything you queued before),
+     Like most music players: queued tracks play next (after anything you queued before),
      not after the 1,700+ library tracks that cardPlay() puts in the queue. */
   track = Object.assign({}, track, { _added: true });
   if (window.qIdx < 0 || !window.queue.length) {
