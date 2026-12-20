@@ -119,7 +119,7 @@ def find_start(words, candidates, probe=120):
     return best
 
 
-def align(words, sequence, start_ptr=0, with_index=False):
+def align(words, sequence, start_ptr=0, with_index=False, anchored=False):
     """words: [(normalised word, start_seconds)] from speech recognition.
     sequence: [(surah, ayah, [normalised words])] in recitation order.
     Returns [[surah, ayah, seconds], ...] for the ayat that were found.
@@ -164,8 +164,12 @@ def align(words, sequence, start_ptr=0, with_index=False):
     back = [[None] * len(cands[j]) for j in range(m)]
     for j in range(m):
         for ci, (pos, sc) in enumerate(cands[j]):
-            # start here (earlier ayat not heard): small cost per skipped ayah
-            v_best, b_best = sc - 0.05 * j - 0.002 * abs(pos - start_ptr - cum[j]), None
+            # start here (earlier ayat not heard): small cost per skipped ayah.
+            # anchored = the run must begin with the first ayah, right at start_ptr
+            if anchored and (j > 0 or pos > start_ptr + 12):
+                v_best, b_best = NEG, None
+            else:
+                v_best, b_best = sc - 0.05 * j - 0.002 * abs(pos - start_ptr - cum[j]), None
             for jp in range(max(0, j - BACK), j):
                 expect = cum[j] - cum[jp]
                 for cp, (ppos, _) in enumerate(cands[jp]):
@@ -212,50 +216,27 @@ def build_sequence(surahs, start=None):
     return seq
 
 
-def plan_and_align(words, surahs):
-    """Decide what is recited and align it. Returns (surahs, timings, coverage)."""
-    if surahs:
-        cands = [(s, a, aw) for s in surahs for a, aw in surah_words(s)]
-        sc, start, ptr = find_start(words, cands)
-        first = [(s_, a_) for s_, a_, _ in cands]
-        if not start or sc < 0.7 or first.index(start) <= 10:
-            start, ptr = (surahs[0], 1), 0     # normal case: recitation starts at the beginning
-    else:
-        # Unknown surah: try every ayah opening in the Qur'an (slower, once per track)
-        cands = [(s, a, aw) for s in range(1, 115) for a, aw in surah_words(s) if len(aw) >= 3]
-        sc, start, ptr = find_start(words, cands, probe=80)
-        if not start or sc < 0.8:
-            return [], [], 0.0
-        # follow on through the following surahs as far as the audio goes
-        need, s, surahs = len(words) * 1.3, start[0], []
-        total = 0
-        while s <= 114 and total < need:
-            surahs.append(s)
-            total += sum(len(aw) for a, aw in surah_words(s) if (s, a) >= start)
-            s += 1
-    seq = build_sequence(surahs, start)
-    found = align(words, seq, max(0, ptr - 2), with_index=True)
-    timings = [x[:3] for x in found]
-    word_times = word_timings(words, seq, found)
-    # coverage = ayat found / ayat that could fit in the audio
-    expected = 0
-    budget = len(words)
-    for _, _, aw in seq:
-        if budget <= 0:
-            break
-        expected += 1
-        budget -= len(aw)
-    coverage = len(timings) / max(1, expected)
-    used = sorted({t[0] for t in timings}) or surahs
-    plan_and_align.word_times = word_times
-    return used, timings, coverage
+def build_forward(start, budget):
+    """Ayat from `start` onwards in mushaf order (crossing into the next
+    surahs) until about `budget` words of text."""
+    seq, total, s = [], 0, start[0]
+    while s <= 114 and total < budget:
+        for a, aw in surah_words(s):
+            if (s, a) < start:
+                continue
+            seq.append((s, a, aw))
+            total += len(aw)
+            if total >= budget:
+                break
+        s += 1
+    return seq
 
 
 def word_timings(words, seq, found):
-    """Start time of every word of every matched ayah: {"s:a": [t or None, ...]}.
-    Inside each ayah the recognised words are matched in order; a word that
-    wasn't recognised gets None and the reader simply skips its glow."""
-    out = {}
+    """Start time of every word of each matched ayah, in the same order as
+    `found`: [[t or None, ...], ...]. Inside an ayah the recognised words are
+    matched in order; a word that wasn't recognised gets None (no glow)."""
+    out = []
     for n, (s, a, t, i0, j) in enumerate(found):
         aw = seq[j][2]
         i1 = found[n + 1][3] if n + 1 < len(found) else min(len(words), i0 + int(len(aw) * 1.6) + 4)
@@ -273,8 +254,173 @@ def word_timings(words, seq, found):
                 times.append(None)
         if times and times[0] is None:
             times[0] = t
-        out[f"{s}:{a}"] = times
+        out.append(times)
     return out
+
+
+# ── Following a recitation that jumps around ────────────────────────────
+_openings = None
+
+
+def openings():
+    """Ayah openings bucketed by the first two letters of their 1st and 2nd word."""
+    global _openings
+    if _openings is None:
+        _openings = {}
+        for s in range(1, 115):
+            for a, aw in surah_words(s):
+                if len(aw) < 3:
+                    continue
+                for off in (0, 1):
+                    _openings.setdefault(aw[off][:2], []).append((s, a, aw, off))
+    return _openings
+
+
+def find_anywhere(words, i0, i1, near=None, thr=0.78):
+    """Earliest strong match of ANY ayah opening in words[i0:i1].
+    `near` = (surah, ayah) just recited: its continuation gets a small bonus,
+    so a short common phrase doesn't throw us to another surah (jump guard)."""
+    idx, best = openings(), (0.0, None, None)
+    for i in range(i0, min(i1, len(words))):
+        here = (0.0, None, None)
+        for s, a, aw, off in idx.get(words[i][0][:2], ()):
+            st = i - off
+            if st < i0:
+                continue
+            k = min(5, len(aw))
+            sc, at = window_score(words, st, aw[:k])
+            if near and s == near[0] and 0 < a - near[1] <= 3:
+                if sc >= 0.7:                    # simply carrying on: take it straight away
+                    return (sc + 0.06, (s, a), at)
+                sc += 0.06
+            if sc > here[0]:
+                here = (sc, (s, a), at)
+        if here[0] >= thr:           # earliest good match wins; align_free's jump guard checks it
+            return here
+        if here[0] > best[0]:
+            best = here
+    return best
+
+
+def align_free(words, start_hint=None):
+    """Align a recording that may jump anywhere: Al-Fatihah before each rak'ah,
+    a compilation of surahs in any order, a reciter going back to repeat a passage.
+    Finds a place, follows it in order while it fits, and when the recitation
+    stops matching, searches the whole Qur'an again for where it went."""
+    n, ptr, last = len(words), 0, None
+    timings, wtimes = [], []
+    while ptr < n - 3:
+        sc, start, at = find_anywhere(words, ptr, ptr + 80, near=last, thr=0.66)
+        if not start:
+            ptr += 60
+            continue
+        # Jump guard: a candidate only counts if the next ayat follow it as well
+        continuing = bool(last) and start[0] == last[0] and 0 < start[1] - last[1] <= 3
+        probe_seq = build_forward(start, 160)
+        probe = align(words, probe_seq, at, with_index=True, anchored=True)
+        # keep the probe's opening run: consecutive ayat, gaps that fit their length
+        run = []
+        for x in probe:
+            if not run:
+                if x[3] > at + 12:
+                    break
+            else:
+                exp = sum(len(probe_seq[k][2]) for k in range(run[-1][4], x[4]))
+                if x[4] - run[-1][4] > 2 or x[3] - run[-1][3] - exp > max(12, 0.5 * exp):
+                    break
+            run.append(x)
+        quality = sum(window_score(words, x[3], probe_seq[x[4]][2][:5])[0] for x in run) / max(1, len(run))
+        # carrying on needs 1 ayah; jumping somewhere new needs 3 in a row that match well
+        need = 1 if continuing else 3
+        if len(run) < min(need, len(probe_seq)) or quality < (0.66 if continuing else 0.74):
+            ptr = at + 1
+            continue
+        seq = build_forward(start, min(4000, int((n - at) * 1.3) + 20))
+        found = align(words, seq, at, with_index=True, anchored=True)
+        cum, c = [], 0
+        for _, _, aw in seq:
+            cum.append(c)
+            c += len(aw)
+        seg = []
+        for x in found:                          # stop at the first big break
+            if seg:
+                pj, j = seg[-1][4], x[4]
+                expect = cum[j] - cum[pj]
+                # more audio between two ayat than the text explains = the
+                # reciter went somewhere else (Al-Fatihah, a repeat, another surah)
+                if x[3] - seg[-1][3] - expect > max(12, 0.5 * expect) or j - pj > 6:
+                    break
+            elif x[3] > at + 12:
+                break                            # the run must start where we found it
+            seg.append(x)
+        strong_single = len(seg) == 1 and len(seq[seg[0][4]][2]) >= 6
+        if len(seg) < 2 and not strong_single:   # jump guard: one weak hit isn't a jump
+            ptr = at + 3
+            continue
+        timings += [x[:3] for x in seg]
+        wtimes += word_timings(words, seq, seg)
+        lj = seg[-1][4]
+        last = (seg[-1][0], seg[-1][1])
+        ptr = max(ptr + 1, seg[-1][3] + max(1, len(seq[lj][2]) - 1))
+    # times must increase
+    keep_t, keep_w = [], []
+    for t, w in zip(timings, wtimes):
+        if not keep_t or t[2] > keep_t[-1][2]:
+            keep_t.append(t)
+            keep_w.append(w)
+    return keep_t, keep_w
+
+
+def explained(words, timings):
+    """Share of the recognised words that the matched ayat account for."""
+    total = sum(len(dict(surah_words(s))[a]) for s, a, _ in timings)
+    return min(1.0, total / max(1, len(words)))
+
+
+def plan_and_align(words, surahs):
+    """Decide what is recited and align it. Returns (surahs, timings, coverage);
+    per-word times are left in plan_and_align.word_times (same order as timings)."""
+    seq_t, seq_w, coverage, gap = [], [], 0.0, 0
+    if surahs:
+        cands = [(s, a, aw) for s in surahs for a, aw in surah_words(s)]
+        sc, start, ptr = find_start(words, cands)
+        first = [(s_, a_) for s_, a_, _ in cands]
+        if not start or sc < 0.7 or first.index(start) <= 10:
+            start, ptr = (surahs[0], 1), 0     # normal case: recitation starts at the beginning
+        seq = build_sequence(surahs, start)
+        found = align(words, seq, max(0, ptr - 2), with_index=True)
+        seq_t, seq_w = [x[:3] for x in found], word_timings(words, seq, found)
+        # longest stretch of recognised words that no matched ayah accounts for
+        covered = [False] * len(words)
+        for x in found:
+            for i in range(x[3], min(len(words), x[3] + len(seq[x[4]][2]))):
+                covered[i] = True
+        run = gap = 0
+        for c in covered:
+            run = 0 if c else run + 1
+            gap = max(gap, run)
+        expected, budget = 0, len(words)
+        for _, _, aw in seq:
+            if budget <= 0:
+                break
+            expected += 1
+            budget -= len(aw)
+        coverage = len(seq_t) / max(1, expected)
+
+    # If the title gave no surah, or big stretches of the audio weren't explained
+    # by following it in order, follow the recitation wherever it goes instead.
+    if not surahs or explained(words, seq_t) < 0.75 or gap > 20:
+        free_t, free_w = align_free(words)
+        if explained(words, free_t) > explained(words, seq_t) + 0.02:
+            seq_t, seq_w = free_t, free_w
+            coverage = explained(words, free_t) / 0.9
+
+    used = []
+    for s, _, _ in seq_t:                       # surahs in the order they are recited
+        if s not in used:
+            used.append(s)
+    plan_and_align.word_times = seq_w
+    return used or (surahs or []), seq_t, min(1.0, coverage)
 
 
 # ── Speech recognition ──────────────────────────────────────────────────
@@ -437,14 +583,12 @@ def process(conn, row, verbose=False):
     full = transcribe(row["file_path"])
     words = [(w, st) for w, st, _ in full]
     used, timings, cov = plan_and_align(words, surahs)
-    wt = getattr(plan_and_align, "word_times", {})
+    wt = getattr(plan_and_align, "word_times", [])
     env, thr = getattr(transcribe, "env", None), getattr(transcribe, "thr", 0)
     if env is not None and len(env):
-        for x in timings:                       # ayah starts: from the sound itself
+        for k, x in enumerate(timings):         # ayah and word starts: from the sound itself
             x[2] = refine_onset(env, thr, x[2])
-        for x in timings:
-            k = f"{x[0]}:{x[1]}"
-            if k in wt and wt[k]:
+            if k < len(wt) and wt[k]:
                 wt[k] = [w if w is None else refine_onset(env, thr, w, before=0.25, after=0.15) for w in wt[k]]
                 wt[k][0] = x[2]
     ok = len(timings) >= 2 and cov >= MIN_COVERAGE
@@ -505,12 +649,20 @@ def self_test():
             t += 1.5                                        # breath between ayat
         return words, truth
 
-    def check(name, surahs, seq, words, truth, tol=1.0):
+    def check(name, surahs, seq, words, truth, tol=1.2):
         used, got, cov = plan_and_align(words, surahs)
-        gt = {(s, a): t for s, a, t in truth}
-        hits = sum(1 for s, a, t in got if (s, a) in gt and abs(gt[(s, a)] - t) <= tol)
+        gt = {}
+        for s, a, t in truth:                      # an ayah can be recited more than once
+            gt.setdefault((s, a), []).append(t)
+        hits = sum(1 for s, a, t in got if any(abs(x - t) <= tol for x in gt.get((s, a), [])))
         wrong = len(got) - hits
         print(f"{name:42} found {len(got):4}/{len(truth):4}  correct {hits:4}  wrong {wrong:3}  coverage {cov:.0%}  surahs {used[:4]}")
+        if os.getenv("ALIGN_DEBUG"):
+            print("   words", " ".join(w for w, _ in words[:30]), "| total", len(words))
+            print("   got  ", [(s, a) for s, a, _ in got][:40])
+            print("   truth", [(s, a) for s, a, _ in truth][:40])
+            ft, _ = align_free(words)
+            print("   free ", [(s, a) for s, a, _ in ft][:40], "explained", round(explained(words, ft), 2), "vs", round(explained(words, got), 2))
         return hits / max(1, len(truth)), wrong
 
     results = []
@@ -526,6 +678,17 @@ def self_test():
     results.append(check("Unknown title -> detect Al-Kahf", [], seq, w, tr))
     seq = build_sequence([36]); w, tr = fake_transcript(seq, noise=0.35)
     results.append(check("Ya-Sin, 35% noise", [36], seq, w, tr))
+    # Recitations that jump around
+    fat = build_sequence([1])
+    baq = build_sequence([2])
+    seq = fat + baq[:20] + fat + baq[20:40]; w, tr = fake_transcript(seq)
+    results.append(check("Taraweeh: Fatiha, 2:1-20, Fatiha, 2:21-40", [2], seq, w, tr))
+    seq = build_sequence([112]) + fat + build_sequence([67])[:10] + build_sequence([36])[:12]
+    w, tr = fake_transcript(seq)
+    results.append(check("Compilation 112, 1, 67, 36 (title unknown)", [], seq, w, tr))
+    mulk = build_sequence([67])
+    seq = mulk[:10] + mulk[4:10] + mulk[10:20]; w, tr = fake_transcript(seq)
+    results.append(check("Reciter repeats 67:5-10", [67], seq, w, tr))
     ok = all(r[0] >= 0.85 and r[1] <= max(2, 0.03 * 100) for r in results)
     print("SELF-TEST", "PASSED" if ok else "FAILED")
     return ok

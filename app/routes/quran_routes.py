@@ -86,11 +86,20 @@ def track_anchor(track_id):
     except (KeyError, TypeError, ValueError):
         return jsonify({"error": "surah, ayah and t required"}), 400
     timings = json.loads(track.ayah_timings) if track.ayah_timings else []
-    timings = [x for x in timings if not (x[0] == s and x[1] == a) and abs(x[2] - t) > 0.5]
-    timings.append([s, a, t])
-    timings.sort(key=lambda x: x[2])
-    track.ayah_timings = json.dumps(timings)
-    track.timings_source = "admin"
+    words = _json(track.word_timings)
+    if not isinstance(words, list) or len(words) != len(timings):
+        words = [None] * len(timings)
+    pairs = list(zip(timings, words))
+    # replace a nearby point for the same ayah (an ayah can be recited more than
+    # once in a recording, so only within 30 seconds) or any point at this moment
+    pairs = [(x, w) for x, w in pairs
+             if not (x[0] == s and x[1] == a and abs(x[2] - t) < 30) and abs(x[2] - t) > 0.5]
+    pairs.append(([s, a, t], None))
+    pairs.sort(key=lambda p: p[0][2])
+    track.ayah_timings = json.dumps([p[0] for p in pairs])
+    track.word_timings = json.dumps([p[1] for p in pairs]) if any(p[1] for p in pairs) else None
+    if track.timings_source != "auto":      # a correction keeps an automatic sync automatic
+        track.timings_source = "admin"
     db.session.commit()
     return jsonify({"ok": True, "timings": timings})
 

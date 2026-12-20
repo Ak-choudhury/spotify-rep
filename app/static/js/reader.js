@@ -75,6 +75,7 @@ window.Reader = (function() {
         });
       });
       st.units = units; st.total = cum;
+      rebuildTimeline();
       body.innerHTML = html + '<div class="rd-end"></div>';
       body.style.setProperty('--rd-font', st.font + 'px');
       updateSyncBar();
@@ -149,7 +150,41 @@ window.Reader = (function() {
     }
     return 0;
   }
+  /* Automatically synced recordings: follow the measured timeline directly,
+     including jumps (Al-Fatihah before each rak'ah, repeats, other surahs). */
+  /* Timeline = measured points + your own "reciter is here" taps, with the
+     per-word times kept beside the measured points they belong to. */
+  function rebuildTimeline() {
+    var pts = st.server.map(function(x, i) { return { p: x, w: st.words ? st.words[i] : null }; });
+    st.local.forEach(function(x) { pts.push({ p: x, w: null }); });
+    pts.sort(function(a, b) { return a.p[2] - b.p[2]; });
+    st.tl = pts.map(function(x) { return x.p; });
+    st.tlw = pts.map(function(x) { return x.w; });
+  }
+  function serverIndexAt(t) {
+    var tl = st.tl || [], lo = 0, hi = tl.length - 1, k = -1;
+    while (lo <= hi) { var mid = (lo + hi) >> 1; if (tl[mid][2] <= t) { k = mid; lo = mid + 1; } else hi = mid - 1; }
+    return k;
+  }
+  function directIndexAt(t) {
+    var k = serverIndexAt(t);
+    if (k < 0) return -1;
+    var cur = unitIndex(st.tl[k][0], st.tl[k][1]);
+    var nx = st.tl[k + 1];
+    if (cur >= 0 && nx) {
+      var ni = unitIndex(nx[0], nx[1]);
+      if (ni > cur + 1 && ni <= cur + 20) {          /* ayat in between weren't measured: interpolate */
+        var f = (t - st.tl[k][2]) / ((nx[2] - st.tl[k][2]) || 1);
+        var p = st.units[cur].start + f * (st.units[ni].start - st.units[cur].start);
+        for (var j = cur; j < ni; j++) if (st.units[j + 1].start > p) return j;
+      }
+    }
+    return cur;
+  }
+  function direct() { return st.source === 'auto' && st.server.length > 1; }
+
   function indexAt(t) {
+    if (direct()) return directIndexAt(t);
     var p = posAt(t), u = st.units;
     if (!u.length || p < u[0].start) return -1;
     var lo = 0, hi = u.length - 1;
@@ -158,8 +193,9 @@ window.Reader = (function() {
   }
 
   function updateSyncBar() {
+    rebuildTimeline();
     if (!st.units.length) { syncEl.innerHTML = ''; return; }
-    var exact = st.server.length >= Math.max(2, Math.floor(st.units.length * 0.6));
+    var exact = direct() || st.server.length >= Math.max(2, Math.floor(st.units.length * 0.6));
     var mode = exact ? '<span class="sync-dot ok"></span>' + (st.source === 'auto' ? 'Synced automatically' : 'Synced to the recitation')
              : (st.server.length || st.local.length) ? '<span class="sync-dot mid"></span>Partly synced — estimated between sync points'
              : '<span class="sync-dot"></span>Estimated position';
@@ -194,8 +230,9 @@ window.Reader = (function() {
   var lastWordEl = null;
   function glowWord(i) {
     var u = st.units[i], el = null;
-    if (u && st.words) {
-      var times = st.words[u.s + ':' + u.a];
+    if (u && direct()) {
+      var k = serverIndexAt(aud.currentTime || 0);
+      var times = (k >= 0 && st.tl[k][0] === u.s && st.tl[k][1] === u.a) ? st.tlw[k] : null;
       if (times && times.length) {
         var t = aud.currentTime || 0, k = -1;
         for (var j = 0; j < times.length; j++) if (times[j] !== null && times[j] <= t) k = j;
@@ -269,7 +306,12 @@ window.Reader = (function() {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ surah: u.s, ayah: u.a, t: t })
         }).then(function(r) { return r.json(); }).then(function(d) {
-          if (d.timings) { st.server = d.timings; st.local = []; put(LS_ANCH + st.track.id, '[]'); updateSyncBar(); }
+          if (!d.timings) return;
+          return fetch('/api/quran/track/' + st.track.id).then(function(r) { return r.json(); }).then(function(info) {
+            st.server = info.timings || []; st.words = info.words || null; st.source = info.source || null;
+            st.local = []; put(LS_ANCH + st.track.id, '[]');
+            updateSyncBar(); tick(true);
+          });
         });
       }
       if (typeof showToast === 'function') showToast(st.canEdit ? 'Sync point saved for everyone' : 'Synced — thanks!', 'ok');
