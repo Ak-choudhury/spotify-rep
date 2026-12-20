@@ -28,7 +28,7 @@ class Config:
     MAIL_DEFAULT_SENDER = os.getenv("MAIL_DEFAULT_SENDER") or MAIL_USERNAME
 
     # ── Site identity (shown in titles, emails, legal pages, search results) ──
-    SITE_NAME        = os.getenv("SITE_NAME", "Tilawah")
+    SITE_NAME        = os.getenv("SITE_NAME", "Mutma'innah")
     SITE_TAGLINE     = os.getenv("SITE_TAGLINE", "Qur'an recitations, beautifully simple")
     SITE_DESCRIPTION = os.getenv(
         "SITE_DESCRIPTION",

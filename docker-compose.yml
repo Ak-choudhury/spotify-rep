@@ -16,7 +16,7 @@ services:
       - MAIL_DEFAULT_SENDER=${MAIL_DEFAULT_SENDER}
       - SECRET_KEY=${SECRET_KEY:?SECRET_KEY missing from .env}
       # Site name / contact shown on every page and in emails (optional in .env)
-      - SITE_NAME=${SITE_NAME:-Tilawah}
+      - SITE_NAME=${SITE_NAME:-Mutma'innah}
       - SITE_URL=${SITE_URL:-https://quran.akdev.uk}
       - CONTACT_EMAIL=${CONTACT_EMAIL:-akdev.uk.projects@gmail.com}
     volumes:
