@@ -633,6 +633,25 @@ def in_hours():
     return a <= h < b if a <= b else (h >= a or h < b)
 
 
+def fa_sequence(hint, cands, margin=2):
+    """The ayat forced alignment should look for. When the recognisers already placed
+    some ayat, only the stretch they heard (plus a couple either side): an excerpt of
+    a long surah can't be matched against the whole surah. Otherwise the whole surahs."""
+    seen = {}
+    for _, timings, _, _ in cands:
+        for x in timings:
+            lo, hi = seen.get(x[0], (x[1], x[1]))
+            seen[x[0]] = (min(lo, x[1]), max(hi, x[1]))
+    seq = []
+    for s in hint:
+        full = build_sequence([s])
+        if s in seen:
+            lo, hi = seen[s]
+            full = [x for x in full if lo - margin <= x[1] <= hi + margin]
+        seq += full
+    return seq
+
+
 PRIORITY = {"forced": 0, "tarteel": 1, "whisper": 2}    # who wins when methods disagree
 
 
@@ -733,7 +752,7 @@ def process(conn, row, verbose=False):
         try:
             import fa
             if fa.available():
-                res = fa.align_known(audio, build_sequence(hint), norm)
+                res = fa.align_known(audio, fa_sequence(hint, cands), norm)
                 if res:
                     t3, w3, score = res
                     notes.append(f"forced score {score:.2f}")
