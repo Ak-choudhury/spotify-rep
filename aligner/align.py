@@ -590,6 +590,12 @@ def in_hours():
 def process(conn, row, verbose=False):
     t0 = time.time()
     surahs = [int(x) for x in (row["surahs"] or "").split(",") if x.strip().isdigit()]
+    if not surahs:                              # use the title ("105. Al-Fil", "Surah Yasin"…) as a hint
+        try:
+            from quran_service import detect_surahs
+            surahs = detect_surahs(row["name"])
+        except Exception:
+            pass
     if not os.path.exists(row["file_path"]):
         save(conn, row["id"], [], [], "auto-failed")
         return "missing file"

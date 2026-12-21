@@ -21,6 +21,7 @@ ENV LD_LIBRARY_PATH=/usr/local/lib/python3.11/site-packages/nvidia/cublas/lib:/u
 WORKDIR /app
 COPY --from=convert /model /model
 COPY app/static/quran /quran
+COPY app/services/quran_service.py .
 COPY aligner/align.py .
-ENV PYTHONUNBUFFERED=1 QURAN_DIR=/quran DB_PATH=/data/music.db
+ENV PYTHONUNBUFFERED=1 QURAN_DIR=/quran QURAN_META=/quran/meta.json DB_PATH=/data/music.db
 CMD ["python", "align.py"]

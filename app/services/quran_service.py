@@ -11,7 +11,7 @@ import re
 import unicodedata
 from functools import lru_cache
 
-META_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static", "quran", "meta.json")
+META_PATH = os.getenv("QURAN_META") or os.path.join(os.path.dirname(os.path.dirname(__file__)), "static", "quran", "meta.json")
 
 # Extra spellings people use in titles (normalised form -> surah number)
 EXTRA_ALIASES = {
@@ -109,6 +109,9 @@ def detect_surahs(title):
                 after = t_lat[m.end():].split()[:1] or [""]
                 if before[0] not in ("surah", "surat", "sura", "soorah", "surah al") and after[0] != str(lat_tab[name]):
                     continue
+            # "Abdul Rahman", "Abdur Rahman as-Sudais"… are reciters, not Surah ar-Rahman
+            if name == "rahman" and (t_lat[:m.start()].split()[-1:] or [""])[0] in ("abdul", "abdur", "abd", "abdel", "abdal", "abdar", "abdu"):
+                continue
             found.append((m.start() + 1000, lat_tab[name]))
             t_lat = t_lat[:m.start()] + " " * len(name) + t_lat[m.end():]   # don't re-match inside
 
