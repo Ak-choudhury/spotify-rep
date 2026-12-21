@@ -39,6 +39,7 @@ THREADS = int(os.getenv("ALIGN_THREADS", "2"))
 HOURS = os.getenv("ALIGN_HOURS", "0-24")                # e.g. "1-7" = only 01:00–07:00
 IDLE_SLEEP = int(os.getenv("ALIGN_IDLE_SLEEP", "900"))  # seconds between scans when all done
 MIN_COVERAGE = float(os.getenv("ALIGN_MIN_COVERAGE", "0.35"))
+MIN_WORDS_PER_SEC = float(os.getenv("ALIGN_MIN_WPS", "0.2"))  # below this, retry without the voice detector
 
 # ── Arabic normalisation ────────────────────────────────────────────────
 _DIAC = re.compile("[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u08D3-\u08FF]")
@@ -526,6 +527,18 @@ def transcribe(path):
         word_timestamps=True, condition_on_previous_text=False,
     )
     words = _words_from(segments)
+    # The voice detector discards some reciters entirely (loud, compressed or echoey
+    # recordings). If it left too few words for the audio's length, listen again without it.
+    secs = len(audio) / 16000
+    if secs > 10 and len(words) < secs * MIN_WORDS_PER_SEC:
+        segments, _ = model.transcribe(
+            audio, language="ar", task="transcribe", beam_size=1, vad_filter=False,
+            word_timestamps=True, condition_on_previous_text=False,
+        )
+        retry = _words_from(segments)
+        print(f"   voice detector kept {len(words)} words in {secs:.0f}s; without it: {len(retry)}", flush=True)
+        if len(retry) > len(words):
+            words = retry
     env = rms_envelope(audio)
     thr = voice_threshold(env)
     words, n_added = fill_gaps(model, audio, words, env, thr)
