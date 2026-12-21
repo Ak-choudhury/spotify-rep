@@ -148,7 +148,8 @@
   <!-- ══════════════════════════════ AYAH SYNC ══════════════════════════════ -->
   <div id="adm-sync" class="adm-pane" style="display:none">
     <p class="adm-hint">The sync worker listens to each recitation with two speech models (Tarteel's Qur'an model and Whisper),
-      and for short recordings also matches the known text directly. An ayah is <strong>confirmed</strong> when two of these agree.
+      and matches the known text directly: whole short recordings, and on long ones the stretches between ayat both models agree on.
+      An ayah is <strong>confirmed</strong> when two methods agree, or when the text match fits between two agreed ayat.
       It records when every ayah (and word) starts,
       so the read-along follows the reciter. Tracks it hasn't done yet, or couldn't do, use <strong>estimated</strong>
       positions based on ayah length. Updates every 10 seconds.</p>

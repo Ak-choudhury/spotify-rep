@@ -15,6 +15,7 @@ import numpy as np
 QURAN_DIR = os.getenv("QURAN_DIR", "/quran")
 MAX_SECS = float(os.getenv("FA_MAX_SECS", "600"))        # only short recordings (memory/time)
 MIN_SCORE = float(os.getenv("FA_MIN_SCORE", "-2.5"))     # mean log-prob per letter to accept
+ANCHOR_MIN = float(os.getenv("FA_ANCHOR_MIN", "-1.5"))   # an anchor ayah's own letters must match this well
 THREADS = int(os.getenv("ALIGN_THREADS", "2"))
 SR = 16000
 
@@ -106,7 +107,7 @@ def romanise(word, uro, labels):
     return re.sub(r"(.)\1+", r"\1", r)        # "yaaaayuhaa" -> "yayuha": repeats need a blank between in CTC
 
 
-def build_words(sequence, norm, uro, labels):
+def build_words(sequence, norm, uro, labels, last_words=None):
     """One entry per spoken word: (ayah index in sequence, first and last norm-token
     index it stands for, romanised letters). Ayah word counts follow norm(), so the
     read-along's word glow lines up."""
@@ -118,6 +119,8 @@ def build_words(sequence, norm, uro, labels):
             said = raw
         pos = 0
         for tok, sp in zip(raw, said):
+            if last_words and k == len(sequence) - 1 and pos >= last_words:
+                break                                # only the start of the last ayah
             n = len(norm(tok))
             if n == 0 or not _ARABIC.search(tok):
                 continue
@@ -173,22 +176,25 @@ def viterbi(lp, tokens, blank=0):
         return None, float("-inf")
     first = [None] * L
     tok_lp = []
+    per_tok = [[] for _ in range(L)]
     for t in range(T - 1, -1, -1):
         if s % 2 == 1:
             first[s // 2] = t
             tok_lp.append(lp[t, ext[s]])
+            per_tok[s // 2].append(lp[t, ext[s]])
         s -= int(back[t, s])
+    viterbi.token_scores = [float(np.mean(x)) if x else float("-inf") for x in per_tok]
     return first, float(np.mean(tok_lp)) if tok_lp else float("-inf")
 
 
-def align_known(audio, sequence, norm):
+def align_known(audio, sequence, norm, last_words=None):
     """Times for every ayah of `sequence` (from align.build_sequence) in `audio`.
     Returns (timings [[s, a, t]], word_times [[t, ...] per ayah], score) or None."""
     secs = len(audio) / SR
     if secs > MAX_SECS or not sequence:
         return None
     _, labels, uro = _load()
-    words = build_words(sequence, norm, uro, labels)
+    words = build_words(sequence, norm, uro, labels, last_words)
     if not words:
         return None
     star = labels["*"]
@@ -203,6 +209,12 @@ def align_known(audio, sequence, norm):
     first, score = viterbi(lp, np.array(tokens))
     if first is None:
         return None
+    # how well the sound matches each ayah's letters (mean log-prob), for checking anchors
+    tsc = viterbi.token_scores
+    per_ayah = {}
+    for (k, _, _, rom), st in zip(words, starts):
+        per_ayah.setdefault(k, []).extend(tsc[st:st + len(rom)])
+    align_known.ayah_scores = {(sequence[k][0], sequence[k][1]): float(np.mean(v)) for k, v in per_ayah.items() if v}
     wt = [[None] * len(aw) for _, _, aw in sequence]
     timings = []
     for (k, p0, p1, _), st in zip(words, starts):

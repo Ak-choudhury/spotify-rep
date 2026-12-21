@@ -48,6 +48,9 @@ AGREE_SECS = float(os.getenv("ALIGN_AGREE_SECS", "1.0"))  # methods within this 
 # Only run the second recogniser where Tarteel heard less than this share of the recording
 # (1.0 = always cross-check). The GTX 1650 is too slow to run large-v3-turbo on every track.
 CROSSCHECK_BELOW = float(os.getenv("ALIGN_CROSSCHECK_BELOW", "0.8"))
+# Long recordings: forced alignment between the ayat both recognisers agree on.
+FA_LONG_BUDGET = float(os.getenv("FA_LONG_BUDGET", "900"))    # seconds of audio to re-check per track
+FA_SLICE_MAX = float(os.getenv("FA_SLICE_MAX", "300"))        # longest gap between two anchors to try
 STATUS_PATH = os.path.join(os.path.dirname(DB_PATH), "aligner_status.json")
 _status = {"state": "starting", "model": None, "device": None, "since": time.time(),
            "current": None, "done": 0, "ok": 0, "failed": 0, "secs": 0.0, "recent": []}
@@ -652,7 +655,58 @@ def fa_sequence(hint, cands, margin=2):
     return seq
 
 
-PRIORITY = {"forced": 0, "tarteel": 1, "whisper": 2}    # who wins when methods disagree
+def anchored_fa(fa, audio, timings, used):
+    """Forced alignment for a long recording, a slice at a time. The ayat both
+    recognisers agree on are anchors; between two anchors we know exactly which
+    ayat must come, so each slice is matched against just those. A slice counts
+    only if it puts its two anchors where the recognisers did.
+    Returns (timings [[s, a, t]], word_times) for the ayat it could place."""
+    SR = 16000
+    secs = len(audio) / SR
+    seq = build_sequence(used)
+    pos = {(x[0], x[1]): k for k, x in enumerate(seq)}
+    anchors = sorted((x[2], pos[(x[0], x[1])]) for x in timings if len(x) > 3 and x[3] and (x[0], x[1]) in pos)
+    mono = []                                   # anchors in recitation order only
+    for t, k in anchors:
+        if not mono or (k > mono[-1][1] and t > mono[-1][0]):
+            mono.append((t, k))
+    pts = [(0.0, -1)] + mono + [(secs, len(seq))]
+    gaps = [(k0, k1, t0, t1) for (t0, k0), (t1, k1) in zip(pts, pts[1:]) if k1 - k0 > 1 and t1 - t0 > 2]
+    gaps.sort(key=lambda g: -(g[1] - g[0] - 1) / max(1.0, g[3] - g[2]))   # most missing ayat per second first
+    budget, out_t, out_w = FA_LONG_BUDGET, [], []
+    for k0, k1, t0, t1 in gaps:
+        if t1 - t0 > FA_SLICE_MAX or t1 - t0 > budget:
+            continue
+        budget -= t1 - t0
+        lo, hi = max(0, k0), min(len(seq) - 1, k1)
+        # the closing anchor: just its first word, to pin where it starts
+        a0, a1 = max(0.0, t0 - 0.5), min(secs, t1 + (3.0 if k1 < len(seq) else 1.0))
+        res = fa.align_known(audio[int(a0 * SR):int(a1 * SR)], seq[lo:hi + 1], norm,
+                             last_words=1 if k1 < len(seq) else None)
+        if not res:
+            continue
+        t, w, score = res
+        if score < fa.MIN_SCORE:
+            continue
+        got = {(x[0], x[1]): round(x[2] + a0, 2) for x in t}
+        sc = getattr(fa.align_known, "ayah_scores", {})
+        ok = True
+        for k, ta in ((k0, t0), (k1, t1)):      # the anchors must land where we trusted them,
+            if 0 <= k < len(seq):               # and actually sound like their ayah there
+                key = (seq[k][0], seq[k][1])
+                if key not in got or abs(got[key] - ta) > AGREE_SECS or sc.get(key, -99) < fa.ANCHOR_MIN:
+                    ok = False
+        if not ok:
+            continue
+        inside = {(seq[k][0], seq[k][1]) for k in range(k0 + 1, k1)}
+        for x, ws in zip(t, w):                 # only the ayat between the anchors
+            if (x[0], x[1]) in inside:
+                out_t.append([x[0], x[1], round(x[2] + a0, 2)])
+                out_w.append([None if v is None else round(v + a0, 2) for v in ws])
+    return out_t, out_w
+
+
+PRIORITY = {"forced": 0, "anchored": 0, "tarteel": 1, "whisper": 2}    # who wins when methods disagree
 
 
 def combine(cands):
@@ -682,10 +736,11 @@ def combine(cands):
             words = g[2] or next((x[2] for x in best if x[2]), None)
             out.append([s, a, round(g[1], 2), 1, words])
         else:
-            trusted = [g for g in got if g[3] >= MIN_COVERAGE or g[0] == "forced"]
+            trusted = [g for g in got if g[3] >= MIN_COVERAGE or g[0] in ("forced", "anchored")]
             if trusted:
                 g = trusted[0]
-                out.append([s, a, round(g[1], 2), 0, g[2]])
+                # placed between two agreed ayat, and its letters matched the sound: that counts as confirmed
+                out.append([s, a, round(g[1], 2), 1 if g[0] == "anchored" else 0, g[2]])
     out.sort(key=lambda x: x[2])
     # times must increase through the recording; drop an ayah that breaks the order
     clean = []
@@ -762,13 +817,32 @@ def process(conn, row, verbose=False):
             notes.append(f"forced alignment error: {e}")
 
     timings, wt, confirmed = combine(cands)
+    # 4. long recordings: forced alignment between the agreed ayat, slice by slice
+    used_now = []
+    for x in timings:
+        if x[0] not in used_now:
+            used_now.append(x[0])
+    n_expected = len(build_sequence(used_now or hint)) if hint else 0
+    n_confirmed = sum(1 for x in timings if x[3])
+    if (hint and n_expected and n_confirmed < 0.95 * n_expected and len(audio) / 16000 > 60
+            and not any(c[0] == "forced" for c in cands)):
+        try:
+            import fa
+            if fa.available():
+                t4, w4 = anchored_fa(fa, audio, timings, used_now or hint)
+                if t4:
+                    cands.append(("anchored", t4, w4, 1.0))
+                    timings, wt, confirmed = combine(cands)
+                    notes.append(f"anchored forced alignment placed {len(t4)} ayat between agreed ones")
+        except Exception as e:
+            notes.append(f"anchored alignment error: {e}")
     methods = [c[0] for c in cands]
     cov = max([c[3] for c in cands] or [0.0])
     used = []
     for x in timings:
         if x[0] not in used:
             used.append(x[0])
-    ok = len(timings) >= 2 and (cov >= MIN_COVERAGE or "forced" in methods)
+    ok = len(timings) >= 2 and (cov >= MIN_COVERAGE or "forced" in methods or "anchored" in methods)
     method = "+".join(methods) or "none"
     note = "; ".join(notes)
     save(conn, row["id"], used if ok else [], timings if ok else [], "auto" if ok else "auto-failed",
@@ -777,7 +851,7 @@ def process(conn, row, verbose=False):
                     "coverage": round(cov, 2), "confirmed": round(confirmed, 2), "surahs": used,
                     "secs": round(time.time() - t0, 1), "at": time.time(), "method": method, "note": note}
     msg = (f"#{row['id']} {row['name'][:60]!r}: words {n_words}, {len(timings)} ayat synced, "
-           f"{confirmed:.0%} confirmed by 2+ methods, coverage {cov:.0%}, surahs {used}, {time.time() - t0:.0f}s, "
+           f"{confirmed:.0%} confirmed, coverage {cov:.0%}, surahs {used}, {time.time() - t0:.0f}s, "
            f"{method}{' (' + note + ')' if note else ''} -> {'auto' if ok else 'failed'}")
     if verbose:
         print(json.dumps(timings[:20]))
