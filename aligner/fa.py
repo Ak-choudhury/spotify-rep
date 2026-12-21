@@ -47,12 +47,57 @@ def _load():
     return _model, _labels, _uroman
 
 
-def ayat_text(n):
-    """Raw Uthmani text of each ayah of surah n."""
+def _surah(n):
     if n not in _text:
         with open(os.path.join(QURAN_DIR, "s", f"{n}.json"), encoding="utf-8") as f:
-            _text[n] = json.load(f)["ar"]
+            d = json.load(f)
+        _text[n] = (d["ar"], d.get("tj") or [[] for _ in d["ar"]])
     return _text[n]
+
+
+def ayat_text(n):
+    """Raw Uthmani text of each ayah of surah n."""
+    return _surah(n)[0]
+
+
+# Tajweed rule codes, as built by tools/build_tajweed.py
+H_WASL, SILENT, LAM_SHAMS = 0, 1, 16
+IQLAB, IDGHAM_GHUNNAH, IDGHAM_NO_GHUNNAH, IDGHAM_MUTAJANISAYN, IDGHAM_MUTAQARIBAYN = 10, 11, 12, 13, 14
+_TANWEEN = {"\u064B": "\u064E", "\u08F0": "\u064E",       # fathatan -> fatha
+            "\u064C": "\u064F", "\u08F1": "\u064F",       # dammatan -> damma
+            "\u064D": "\u0650", "\u08F2": "\u0650"}       # kasratan -> kasra
+
+
+def spoken(text, spans):
+    """The ayah as it is recited, following its tajweed marks, with the same words
+    (so word counts don't change): silent letters, the lam of "al-" before a sun
+    letter and a joining alif in mid-recitation are dropped; noon/tanween turns
+    into meem before ب (iqlab) and merges into the next letter (idgham)."""
+    code = {}
+    for a, b, c in spans or []:
+        for i in range(a, b):
+            code[i] = c
+    out = []
+    for i, ch in enumerate(text):
+        c = code.get(i)
+        if c in (H_WASL, SILENT, LAM_SHAMS):
+            if ch.isspace():
+                out.append(ch)
+            continue
+        if c == IQLAB:
+            if ch == "\u0646":                       # noon -> meem
+                out.append("\u0645"); continue
+            if ch in _TANWEEN:                       # -an/-in/-un -> -am/-im/-um
+                out.append(_TANWEEN[ch] + "\u0645"); continue
+        if c in (IDGHAM_GHUNNAH, IDGHAM_NO_GHUNNAH):
+            if ch == "\u0646":                       # noon merges into the next letter
+                continue
+            if ch in _TANWEEN:
+                out.append(_TANWEEN[ch]); continue
+        if c in (IDGHAM_MUTAJANISAYN, IDGHAM_MUTAQARIBAYN) and "\u0621" <= ch <= "\u064A":
+            continue                                 # first of two merged letters
+        out.append(ch)
+    return "".join(out)
 
 
 def romanise(word, uro, labels):
@@ -67,13 +112,16 @@ def build_words(sequence, norm, uro, labels):
     read-along's word glow lines up."""
     out = []
     for k, (s, a, aw) in enumerate(sequence):
-        raw = ayat_text(s)[a - 1].split()
+        text, tj = _surah(s)[0][a - 1], _surah(s)[1][a - 1]
+        raw, said = text.split(), spoken(text, tj).split()
+        if len(said) != len(raw):                    # safety: never change the word count
+            said = raw
         pos = 0
-        for tok in raw:
+        for tok, sp in zip(raw, said):
             n = len(norm(tok))
             if n == 0 or not _ARABIC.search(tok):
                 continue
-            rom = romanise(tok, uro, labels)
+            rom = romanise(sp, uro, labels) or romanise(tok, uro, labels)
             if rom:
                 out.append((k, pos, min(pos + n, len(aw)) - 1, rom))
             pos += n

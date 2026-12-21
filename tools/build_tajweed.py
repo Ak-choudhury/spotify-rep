@@ -93,6 +93,24 @@ def main(src):
         with open(path, "w", encoding="utf-8") as f:
             json.dump(d, f, ensure_ascii=False, separators=(",", ":"))
     print(f"{n_ayah} ayat; text match below 90%: {len(low)}", low[:10])
+    weight_letters()
+
+
+# Extra length (in "letters") a reciter spends on held sounds, for the read-along's
+# estimated positions: madd 2 / 2-6 / 4-5 / 6 counts, ghunnah, ikhfa', idgham, iqlab.
+HOLD = {"n": 1, "p": 2, "o": 2, "m": 4, "g": 1, "f": 1, "c": 1, "a": 1, "w": 1, "i": 1}
+
+
+def weight_letters():
+    path = "app/static/quran/meta.json"
+    meta = json.load(open(path, encoding="utf-8"))
+    for sm in meta["surahs"]:
+        base = sm.setdefault("letters_base", sm["letters"])     # keep the plain count, so re-runs don't add twice
+        tj = json.load(open(f"app/static/quran/s/{sm['n']}.json", encoding="utf-8"))["tj"]
+        sm["letters"] = [b + sum(HOLD.get(CODES[c], 0) for _, _, c in spans) for b, spans in zip(base, tj)]
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(meta, f, ensure_ascii=False, separators=(",", ":"))
+    print("ayah lengths weighted for held sounds")
 
 
 if __name__ == "__main__":
