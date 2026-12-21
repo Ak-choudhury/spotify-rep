@@ -1,8 +1,11 @@
 """Mushaf page and read-along data for recordings."""
 import json
+import os
+from functools import lru_cache
 
-from flask import Blueprint, render_template, jsonify, request
+from flask import Blueprint, render_template, jsonify, request, current_app
 from flask_login import current_user
+from sqlalchemy import or_
 
 from app.extensions import db
 from app.models import Track
@@ -104,15 +107,111 @@ def track_anchor(track_id):
     return jsonify({"ok": True, "timings": timings})
 
 
+# ── Ayah sync status (Admin Panel > Ayah sync) ──────────────────────
+FULL_SYNC = 0.9     # an auto-synced track counts as "fully synced" from this share of its ayat
+
+
+@lru_cache(maxsize=1)
+def _ayah_counts():
+    from app.services.quran_service import META_PATH
+    with open(META_PATH, encoding="utf-8") as f:
+        return {s["n"]: s["v"] for s in json.load(f)["surahs"]}
+
+
+def _sync_class(t):
+    """full / partial / manual / failed / waiting, with synced and expected ayah counts."""
+    src = t.timings_source
+    synced = len(_json(t.ayah_timings) or [])
+    nums = [int(x) for x in (t.surahs or "").split(",") if x.strip().isdigit()]
+    expected = sum(_ayah_counts().get(n, 0) for n in nums)
+    if src == "admin":
+        cls = "manual"
+    elif src == "auto":
+        cls = "full" if expected and synced >= FULL_SYNC * expected else "partial"
+    elif src == "auto-failed":
+        cls = "failed"
+    else:
+        cls = "waiting"
+    return cls, synced, expected
+
+
+def _aligner_status():
+    import time
+    path = os.path.join(os.getenv("DATA_PATH") or os.path.join(os.path.dirname(current_app.root_path), "data"),
+                        "aligner_status.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        return {"state": "not running", "note": "No status from the sync worker yet."}
+    age = time.time() - st.get("updated", 0)
+    st["age"] = round(age)
+    # the worker updates at least every track (idle: every 2 min, paused: every 10 min)
+    limit = 900 if st.get("state") == "paused" else 600
+    if st.get("state") == "working" and st.get("current"):
+        limit = max(limit, 3 * 3600)          # a very long recording can take a while
+    if age > limit:
+        st["state"] = "not running"
+        st["note"] = "No update from the sync worker for a while - check: docker logs quran-aligner"
+    return st
+
+
+def _audio_tracks():
+    return Track.query.filter(or_(Track.media_type.is_(None), Track.media_type != "video"))
+
+
 @quran_bp.route("/api/admin/align-status")
 @admin_required
 def align_status():
-    """Progress of the automatic aligner (aligner/align.py)."""
-    from sqlalchemy import func
-    rows = dict(db.session.query(Track.timings_source, func.count(Track.id))
-                .filter(Track.media_type != "video").group_by(Track.timings_source).all())
-    return jsonify({
-        "auto": rows.get("auto", 0), "admin": rows.get("admin", 0),
-        "failed": rows.get("auto-failed", 0), "waiting": rows.get(None, 0),
-        "total": sum(rows.values()),
-    })
+    """Counts per sync class, plus what the worker is doing and an estimate of time left."""
+    counts = {"full": 0, "partial": 0, "manual": 0, "failed": 0, "waiting": 0}
+    for t in _audio_tracks().with_entities(Track.timings_source, Track.ayah_timings, Track.surahs):
+        counts[_sync_class(t)[0]] += 1
+    total = sum(counts.values())
+    worker = _aligner_status()
+    avg = (worker.get("secs", 0) / worker["done"]) if worker.get("done") else None
+    eta = round(counts["waiting"] * avg) if avg and counts["waiting"] else None
+    return jsonify({"counts": counts, "total": total,
+                    "processed": total - counts["waiting"],
+                    "avg_secs": round(avg, 1) if avg else None, "eta_secs": eta,
+                    "worker": worker})
+
+
+@quran_bp.route("/api/admin/align-tracks")
+@admin_required
+def align_tracks():
+    """Tracks with their sync class; ?status=full|partial|manual|failed|waiting&q=text"""
+    want, q = request.args.get("status", ""), (request.args.get("q") or "").strip().lower()
+    out = []
+    for t in _audio_tracks().order_by(Track.artist, Track.name):
+        if q and q not in (t.name or "").lower() and q not in (t.artist or "").lower():
+            continue
+        cls, synced, expected = _sync_class(t)
+        if want and cls != want:
+            continue
+        out.append({"id": t.id, "name": t.name, "artist": t.artist, "status": cls,
+                    "synced": synced, "expected": expected, "surahs": t.surahs or ""})
+    return jsonify({"tracks": out[:500], "total": len(out)})
+
+
+@quran_bp.route("/api/admin/align-retry", methods=["POST"])
+@admin_required
+def align_retry():
+    """Put tracks back in the worker's queue. {"ids": [...]} or {"status": "failed"|"partial"}.
+    Never touches timings an admin set by tapping."""
+    data = request.get_json(silent=True) or {}
+    tracks = _audio_tracks().filter(or_(Track.timings_source.is_(None),
+                                        Track.timings_source.in_(("auto", "auto-failed"))))
+    if data.get("ids"):
+        tracks = tracks.filter(Track.id.in_([int(i) for i in data["ids"]]))
+    elif data.get("status") in ("failed", "partial"):
+        tracks = [t for t in tracks if _sync_class(t)[0] == data["status"]]
+    else:
+        return jsonify({"error": "Nothing selected"}), 400
+    n = 0
+    for t in tracks:
+        if t.timings_source:
+            t.timings_source = t.ayah_timings = t.word_timings = None
+            n += 1
+    db.session.commit()
+    return jsonify({"queued": n})

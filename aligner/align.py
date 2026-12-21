@@ -37,9 +37,25 @@ QURAN_DIR = os.getenv("QURAN_DIR", "/quran")
 MODEL = os.getenv("ALIGN_MODEL") or ("/model" if os.path.exists("/model/model.bin") else "small")
 THREADS = int(os.getenv("ALIGN_THREADS", "2"))
 HOURS = os.getenv("ALIGN_HOURS", "0-24")                # e.g. "1-7" = only 01:00–07:00
-IDLE_SLEEP = int(os.getenv("ALIGN_IDLE_SLEEP", "900"))  # seconds between scans when all done
+IDLE_SLEEP = int(os.getenv("ALIGN_IDLE_SLEEP", "120"))  # seconds between scans when all done
 MIN_COVERAGE = float(os.getenv("ALIGN_MIN_COVERAGE", "0.35"))
 MIN_WORDS_PER_SEC = float(os.getenv("ALIGN_MIN_WPS", "0.2"))  # below this, retry without the voice detector
+STATUS_PATH = os.path.join(os.path.dirname(DB_PATH), "aligner_status.json")
+_status = {"state": "starting", "model": None, "device": None, "since": time.time(),
+           "current": None, "done": 0, "ok": 0, "failed": 0, "secs": 0.0, "recent": []}
+
+
+def write_status(**changes):
+    """Progress for the admin page (Admin Panel > Ayah sync)."""
+    _status.update(changes)
+    _status["updated"] = time.time()
+    try:
+        tmp = STATUS_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(_status, f)
+        os.replace(tmp, STATUS_PATH)
+    except OSError:
+        pass
 
 # ── Arabic normalisation ────────────────────────────────────────────────
 _DIAC = re.compile("[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u08D3-\u08FF]")
@@ -447,6 +463,7 @@ def _load_model():
             compute = "float32" if device == "cuda" else "int8"
             _model = WhisperModel(MODEL, device=device, compute_type=compute, cpu_threads=THREADS)
         print(f"Speech model loaded on {device} ({compute})", flush=True)
+        _status["device"] = f"{device} ({compute})"
     return _model
 
 
@@ -598,6 +615,8 @@ def process(conn, row, verbose=False):
             pass
     if not os.path.exists(row["file_path"]):
         save(conn, row["id"], [], [], "auto-failed")
+        process.last = {"id": row["id"], "name": row["name"], "ok": False, "ayat": 0, "coverage": 0,
+                        "surahs": surahs, "secs": 0, "at": time.time(), "note": "audio file not found"}
         return "missing file"
     full = transcribe(row["file_path"])
     words = [(w, st) for w, st, _ in full]
@@ -613,6 +632,8 @@ def process(conn, row, verbose=False):
     ok = len(timings) >= 2 and cov >= MIN_COVERAGE
     save(conn, row["id"], used if ok else [], timings if ok else [], "auto" if ok else "auto-failed",
          wt if ok else None)
+    process.last = {"id": row["id"], "name": row["name"], "ok": ok, "ayat": len(timings) if ok else 0,
+                    "coverage": round(cov, 2), "surahs": used, "secs": round(time.time() - t0, 1), "at": time.time()}
     msg = (f"#{row['id']} {row['name'][:60]!r}: {len(words)} words (+{getattr(transcribe, 'added', 0)} from gaps), "
            f"{len(timings)} ayat synced, coverage {cov:.0%}, surahs {used}, {time.time() - t0:.0f}s -> {'auto' if ok else 'failed'}")
     if verbose:
@@ -623,27 +644,41 @@ def process(conn, row, verbose=False):
 def main_loop():
     os.nice(10)
     print(f"Aligner started: model={MODEL} threads={THREADS} hours={HOURS}", flush=True)
+    write_status(state="starting", model=MODEL, hours=HOURS)
     while True:
         if not in_hours():
+            write_status(state="paused", current=None)
             time.sleep(600)
             continue
         conn = db()
+        row = None
         try:
             row = next_track(conn)
             if not row:
-                conn.close()
+                write_status(state="idle", current=None)
                 time.sleep(IDLE_SLEEP)
                 continue
+            write_status(state="working", current={"id": row["id"], "name": row["name"], "since": time.time()})
+            process.last = None
             print(process(conn, row), flush=True)
+            r = process.last
         except Exception:
             traceback.print_exc()
             try:
                 save(conn, row["id"], [], [], "auto-failed")
             except Exception:
                 pass
+            r = {"id": row["id"], "name": row["name"], "ok": False, "ayat": 0, "coverage": 0,
+                 "surahs": [], "secs": 0, "at": time.time(), "note": "error while processing"} if row else None
             time.sleep(30)
         finally:
             conn.close()
+        if r:
+            _status["done"] += 1
+            _status["ok" if r["ok"] else "failed"] += 1
+            _status["secs"] += r["secs"]
+            _status["recent"] = ([r] + _status["recent"])[:15]
+            write_status(current=None)
 
 
 # ── Self-test (no model needed) ─────────────────────────────────────────

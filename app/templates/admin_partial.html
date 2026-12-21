@@ -7,6 +7,7 @@
     <button class="adm-tab active" id="tab-bulk"     onclick="admSwitchTab('bulk')">Bulk Rename</button>
     <button class="adm-tab"        id="tab-tracks"   onclick="admSwitchTab('tracks')">Edit Tracks</button>
     <button class="adm-tab"        id="tab-settings" onclick="admSwitchTab('settings')">Home Settings</button>
+    <button class="adm-tab"        id="tab-sync"     onclick="admSwitchTab('sync')">Ayah Sync</button>
   </div>
 
   <!-- ══════════════════════════════ BULK RENAME ══════════════════════════════ -->
@@ -144,6 +145,44 @@
       <div id="layout-save-msg" style="font-size:12.5px;color:var(--success);margin-top:6px;display:none">✓ Saved</div>
     </div>
   </div>
+  <!-- ══════════════════════════════ AYAH SYNC ══════════════════════════════ -->
+  <div id="adm-sync" class="adm-pane" style="display:none">
+    <p class="adm-hint">The sync worker listens to each recitation and records when every ayah (and word) starts,
+      so the read-along follows the reciter. Tracks it hasn't done yet, or couldn't do, use <strong>estimated</strong>
+      positions based on ayah length. Updates every 10 seconds.</p>
+
+    <div class="sy-top">
+      <div class="sy-card sy-progress">
+        <div class="adm-lbl">Progress</div>
+        <div class="sy-big"><span id="sy-pct">–</span><small id="sy-of"></small></div>
+        <div class="sy-bar" id="sy-bar"></div>
+        <div class="sy-eta" id="sy-eta"></div>
+      </div>
+      <div class="sy-card sy-worker">
+        <div class="adm-lbl">Worker</div>
+        <div class="sy-state"><span class="sy-dot" id="sy-dot"></span><span id="sy-state">–</span></div>
+        <div class="sy-now" id="sy-now"></div>
+        <div class="sy-meta" id="sy-meta"></div>
+      </div>
+    </div>
+
+    <div class="sy-chips" id="sy-chips"></div>
+
+    <div class="sy-actions">
+      <button class="btn btn-g" onclick="syRetry('failed')">Retry all failed</button>
+      <button class="btn btn-g" onclick="syRetry('partial')">Retry all partly synced</button>
+      <span id="sy-msg" class="sy-msg"></span>
+    </div>
+
+    <div class="adm-step-hd" style="margin-top:22px">Recently finished</div>
+    <div class="sy-recent" id="sy-recent"><p class="adm-hint">Nothing yet.</p></div>
+
+    <div class="adm-step-hd" style="margin-top:22px">Tracks <span class="adm-step-sub" id="sy-list-count"></span></div>
+    <div class="sy-toolbar">
+      <input type="text" class="inp adm-inp" id="sy-q" placeholder="Search by name or reciter…" oninput="sySearchSoon()">
+    </div>
+    <div class="sy-list" id="sy-list"><p class="adm-hint">Loading…</p></div>
+  </div>
 </div>
 
 <!-- Thumbnail lightbox -->
@@ -155,6 +194,40 @@
 
 <style>
 .admin-pg { }
+/* ayah sync */
+.sy-top { display:grid;grid-template-columns:1fr 1fr;gap:14px; }
+@media (max-width:760px){ .sy-top { grid-template-columns:1fr; } }
+.sy-card { background:var(--surface,rgba(255,255,255,.03));border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px; }
+.sy-big { font-size:30px;font-weight:700;line-height:1.1; }
+.sy-big small { font-size:13px;font-weight:500;color:var(--muted); }
+.sy-bar { display:flex;height:10px;border-radius:6px;overflow:hidden;background:rgba(255,255,255,.06);margin:10px 0 8px; }
+.sy-seg { display:block;height:100%; }
+.sy-eta, .sy-meta { font-size:12.5px;color:var(--muted); }
+.sy-state { display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;margin-bottom:6px; }
+.sy-dot { width:10px;height:10px;border-radius:50%;background:var(--muted); }
+.sy-st-working { background:var(--success);box-shadow:0 0 0 0 rgba(76,175,125,.6);animation:syPulse 1.6s infinite; }
+.sy-st-idle { background:var(--accent); } .sy-st-paused { background:#d9a441; } .sy-st-not-running { background:var(--danger); }
+@keyframes syPulse { 70% { box-shadow:0 0 0 8px rgba(76,175,125,0); } 100% { box-shadow:0 0 0 0 rgba(76,175,125,0); } }
+.sy-now { font-size:13.5px;margin-bottom:6px;word-break:break-word; }
+.sy-dim { color:var(--muted);font-size:12.5px; }
+.sy-chips { display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 10px; }
+.sy-chip { display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:transparent;color:var(--text);
+           border-radius:999px;padding:6px 12px;font-size:12.5px;cursor:pointer; }
+.sy-chip.on { border-color:var(--accent);color:var(--accent); }
+.sy-chip i { width:9px;height:9px;border-radius:50%;display:inline-block; }
+.sy-full { background:#4caf7d; } .sy-partial { background:#d9a441; } .sy-manual { background:#5b8def; }
+.sy-failed { background:#e05252; } .sy-waiting { background:#6b7280; }
+.sy-actions { display:flex;flex-wrap:wrap;gap:8px;align-items:center; }
+.sy-actions .btn, .sy-btn { font-size:12.5px;padding:6px 12px; }
+.sy-msg { font-size:12.5px;color:var(--success); }
+.sy-toolbar { margin-bottom:10px;max-width:420px; }
+.sy-recent, .sy-list { display:flex;flex-direction:column;gap:6px; }
+.sy-row { display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:10px;align-items:center;
+          padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius);font-size:13px; }
+.sy-name { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.sy-pill { color:#fff;font-size:11px;font-weight:600;border-radius:999px;padding:3px 9px;white-space:nowrap; }
+@media (max-width:640px){ .sy-row { grid-template-columns:auto minmax(0,1fr); } .sy-row > .sy-dim, .sy-row > .sy-btn { grid-column:2; } }
+
 
 /* tabs */
 .adm-tabs { display:flex;gap:4px;margin-bottom:22px;border-bottom:1px solid var(--border); }
@@ -312,12 +385,108 @@ var _layoutDragSrc  = null;
 
 /* ── Tab switch ───────────────────────────────── */
 window.admSwitchTab = function(tab) {
-  ['bulk','tracks','settings'].forEach(function(t){
+  ['bulk','tracks','settings','sync'].forEach(function(t){
     document.getElementById('adm-'+t).style.display = t===tab?'':'none';
     document.getElementById('tab-'+t).classList.toggle('active', t===tab);
   });
   if (tab==='tracks'   && !_admAllTracks.length)   loadAdmTracks();
   if (tab==='settings' && !_admSiteSettings.loaded) loadSiteSettings();
+  if (tab==='sync') syStart(); else syStop();
+};
+
+/* ── Ayah sync status ─────────────────────────── */
+var _syTimer = null, _syFilter = '', _sySearchT = null;
+var SY_LABEL = {full:'Fully synced', partial:'Partly synced', manual:'Set by hand',
+                failed:'Estimated (sync failed)', waiting:'Waiting (estimated for now)'};
+function syEsc(t){ return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+function syDur(s){
+  if (s==null) return '–';
+  s=Math.round(s); if (s<60) return s+'s';
+  var m=Math.round(s/60); if (m<60) return m+' min';
+  var h=Math.floor(m/60); return h+' h '+(m%60)+' min';
+}
+window.syStart = function(){ syStop(); syRefresh(true); _syTimer=setInterval(function(){
+  if (!document.getElementById('adm-sync')) return syStop();     // left the admin page
+  syRefresh(false); }, 10000); };
+window.syStop = function(){ if (_syTimer) clearInterval(_syTimer); _syTimer=null; };
+
+window.syRefresh = function(withList){
+  fetch('/api/admin/align-status').then(function(r){return r.json();}).then(function(d){
+    var c=d.counts||{}, tot=d.total||0, done=d.processed||0;
+    document.getElementById('sy-pct').textContent = tot ? Math.floor(100*done/tot)+'%' : '–';
+    document.getElementById('sy-of').textContent = ' '+done+' of '+tot+' tracks checked';
+    var bar='';
+    ['full','partial','manual','failed','waiting'].forEach(function(k){
+      if (c[k]) bar+='<span class="sy-seg sy-'+k+'" style="width:'+(100*c[k]/tot)+'%" title="'+SY_LABEL[k]+': '+c[k]+'"></span>';
+    });
+    document.getElementById('sy-bar').innerHTML = bar;
+    document.getElementById('sy-eta').textContent = c.waiting
+      ? (d.eta_secs ? 'About '+syDur(d.eta_secs)+' left ('+c.waiting+' waiting, ~'+syDur(d.avg_secs)+' each)' : c.waiting+' waiting')
+      : 'All tracks have been checked.';
+    var chips='<button class="sy-chip'+(_syFilter===''?' on':'')+'" onclick="syFilter(\'\')">All <b>'+tot+'</b></button>';
+    ['full','partial','manual','failed','waiting'].forEach(function(k){
+      chips+='<button class="sy-chip'+(_syFilter===k?' on':'')+'" onclick="syFilter(\''+k+'\')"><i class="sy-'+k+'"></i>'+SY_LABEL[k]+' <b>'+(c[k]||0)+'</b></button>';
+    });
+    document.getElementById('sy-chips').innerHTML = chips;
+
+    var w=d.worker||{}, st=w.state||'not running';
+    var names={working:'Working',idle:'Idle - nothing left to do',paused:'Paused (outside its hours: '+(w.hours||'')+')',starting:'Starting',
+               'not running':'Not running'};
+    document.getElementById('sy-state').textContent = names[st]||st;
+    document.getElementById('sy-dot').className = 'sy-dot sy-st-'+st.replace(' ','-');
+    var now='';
+    if (st==='working' && w.current){
+      now='Now: <b>'+syEsc(w.current.name)+'</b> <span class="sy-dim">('+syDur(Date.now()/1000-w.current.since)+' so far)</span>';
+    } else if (w.note) now='<span class="sy-dim">'+syEsc(w.note)+'</span>';
+    document.getElementById('sy-now').innerHTML = now;
+    var meta=[];
+    if (w.device) meta.push('Running on '+syEsc(w.device));
+    if (w.done) meta.push(w.done+' done since it started ('+w.ok+' synced, '+w.failed+' failed)');
+    if (d.avg_secs) meta.push('~'+syDur(d.avg_secs)+' per track');
+    document.getElementById('sy-meta').innerHTML = meta.join(' · ');
+
+    var rec=(w.recent||[]).map(function(r){
+      return '<div class="sy-row"><span class="sy-pill sy-'+(r.ok?'full':'failed')+'">'+(r.ok?'✓':'✗')+'</span>'+
+        '<span class="sy-name">'+syEsc(r.name)+'</span>'+
+        '<span class="sy-dim">'+(r.ok ? r.ayat+' ayat · '+Math.round(100*r.coverage)+'% heard' : syEsc(r.note||'couldn\'t match the recitation'))+
+        ' · '+syDur(r.secs)+'</span></div>';
+    }).join('');
+    document.getElementById('sy-recent').innerHTML = rec || '<p class="adm-hint">Nothing yet.</p>';
+    if (withList) syList();
+  }).catch(function(){ document.getElementById('sy-state').textContent='Could not load status'; });
+};
+
+window.syFilter = function(k){ _syFilter=k; syRefresh(false); syList(); };
+window.sySearchSoon = function(){ clearTimeout(_sySearchT); _sySearchT=setTimeout(syList, 300); };
+
+window.syList = function(){
+  var q=(document.getElementById('sy-q')||{}).value||'';
+  fetch('/api/admin/align-tracks?status='+encodeURIComponent(_syFilter)+'&q='+encodeURIComponent(q))
+    .then(function(r){return r.json();}).then(function(d){
+      document.getElementById('sy-list-count').textContent = d.total>d.tracks.length ? '(first '+d.tracks.length+' of '+d.total+')' : '('+d.total+')';
+      if (!d.tracks.length){ document.getElementById('sy-list').innerHTML='<p class="adm-hint">No tracks here.</p>'; return; }
+      document.getElementById('sy-list').innerHTML = d.tracks.map(function(t){
+        var detail = t.status==='waiting' ? 'not checked yet'
+                   : t.expected ? t.synced+' of '+t.expected+' ayat' : (t.synced ? t.synced+' ayat' : 'surah not known');
+        var btn = (t.status==='manual'||t.status==='waiting') ? '' :
+          '<button class="btn btn-g sy-btn" onclick="syRetry(null,'+t.id+',this)">Re-sync</button>';
+        return '<div class="sy-row"><span class="sy-pill sy-'+t.status+'">'+SY_LABEL[t.status]+'</span>'+
+          '<span class="sy-name">'+syEsc(t.name)+' <span class="sy-dim">· '+syEsc(t.artist)+'</span></span>'+
+          '<span class="sy-dim">'+detail+'</span>'+btn+'</div>';
+      }).join('');
+    });
+};
+
+window.syRetry = function(status, id, el){
+  if (status && !confirm('Put all "'+SY_LABEL[status]+'" tracks back in the queue? Their current timings will be redone.')) return;
+  if (el) el.disabled=true;
+  fetch('/api/admin/align-retry',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(id?{ids:[id]}:{status:status})})
+    .then(function(r){return r.json();}).then(function(d){
+      var m=document.getElementById('sy-msg');
+      m.textContent = d.error ? d.error : (d.queued+' track'+(d.queued===1?'':'s')+' queued - the worker picks them up within 2 minutes.');
+      syRefresh(true);
+    });
 };
 
 /* ── Lightbox ─────────────────────────────────── */
