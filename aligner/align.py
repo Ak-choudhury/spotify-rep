@@ -45,6 +45,9 @@ FA_BELOW = float(os.getenv("FA_BELOW", "0.6"))  # try forced alignment when reco
 MODEL2 = (os.getenv("ALIGN_MODEL2", "large-v3-turbo") or "off").strip()
 MODEL_CACHE = os.getenv("ALIGN_MODEL_CACHE") or None      # default: the aligner-models volume (Hugging Face cache)
 AGREE_SECS = float(os.getenv("ALIGN_AGREE_SECS", "1.0"))  # methods within this many seconds confirm each other
+# Only run the second recogniser where Tarteel heard less than this share of the recording
+# (1.0 = always cross-check). The GTX 1650 is too slow to run large-v3-turbo on every track.
+CROSSCHECK_BELOW = float(os.getenv("ALIGN_CROSSCHECK_BELOW", "0.8"))
 STATUS_PATH = os.path.join(os.path.dirname(DB_PATH), "aligner_status.json")
 _status = {"state": "starting", "model": None, "device": None, "since": time.time(),
            "current": None, "done": 0, "ok": 0, "failed": 0, "secs": 0.0, "recent": []}
@@ -714,7 +717,7 @@ def process(conn, row, verbose=False):
         cands.append(("tarteel", timings, wt, cov))
     hint = surahs or used
     # 2. a larger general recogniser, independently
-    if MODEL2.lower() not in ("off", "none", "0", ""):
+    if MODEL2.lower() not in ("off", "none", "0", "") and (not timings or cov < CROSSCHECK_BELOW):
         try:
             w2 = transcribe(row["file_path"], MODEL2, audio=audio)
             n_words["whisper"] = len(w2)
@@ -769,7 +772,7 @@ def main_loop():
         fa_ok = fa.available()
     except Exception:
         fa_ok = False
-    print(f"Aligner started: model={MODEL} cross-check={MODEL2} threads={THREADS} hours={HOURS} "
+    print(f"Aligner started: model={MODEL} cross-check={MODEL2} (below {CROSSCHECK_BELOW:.0%}) threads={THREADS} hours={HOURS} "
           f"forced-alignment={'on' if fa_ok else 'off'}", flush=True)
     write_status(state="starting", model=MODEL, hours=HOURS)
     while True:

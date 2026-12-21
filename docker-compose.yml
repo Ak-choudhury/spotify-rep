@@ -43,6 +43,7 @@ services:
       - ALIGN_THREADS=${ALIGN_THREADS:-2}
       - ALIGN_HOURS=${ALIGN_HOURS:-0-24}
       - ALIGN_MODEL2=${ALIGN_MODEL2:-large-v3-turbo}   # cross-check model ("off" to skip)
+      - ALIGN_CROSSCHECK_BELOW=${ALIGN_CROSSCHECK_BELOW:-0.8}   # cross-check only tracks Tarteel heard less of (1 = all)
       - TZ=Europe/London
     volumes:
       - /mnt/nas/quran:/music:ro
