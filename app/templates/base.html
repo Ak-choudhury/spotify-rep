@@ -774,9 +774,9 @@
     }
   </style>
   <!-- Design layer (overrides the inline styles above) -->
-  <link rel="stylesheet" href="/static/css/app.css?v=3">
-  <script src="/static/js/quran.js?v=3" defer></script>
-  <script src="/static/js/reader.js?v=3" defer></script>
+  <link rel="stylesheet" href="/static/css/app.css?v=4">
+  <script src="/static/js/quran.js?v=4" defer></script>
+  <script src="/static/js/reader.js?v=4" defer></script>
   <script>
     window.IS_GUEST    = {{ 'true' if is_guest else 'false' }};
     window.GUEST_TRACK = {{ session.get('guest_track')|tojson if is_guest else 'null' }};
@@ -961,6 +961,7 @@
       </select>
       <button class="rd-tool" onclick="Reader.fontStep(-1)" aria-label="Smaller text">A−</button>
       <button class="rd-tool" onclick="Reader.fontStep(1)" aria-label="Larger text">A+</button>
+      <button class="rd-tool tj-tog" onclick="setTajweed(!QuranData.tajweedOn())" aria-pressed="true" title="Tajweed colours">Tajweed</button>
     </div>
   </div>
   <div class="rd-controls m-only">
@@ -1308,6 +1309,32 @@
     </div>
     <div class="set-row">
       <div>
+        <div class="set-lbl">Tajweed colours</div>
+        <div class="set-sub">Colour the tajweed rules in the Mushaf and read-along</div>
+      </div>
+      <label class="tog">
+        <input type="checkbox" id="tog-tajweed" checked onchange="setTajweed(this.checked)">
+        <div class="tog-t"></div>
+      </label>
+    </div>
+    <div class="set-row">
+      <div>
+        <div class="set-lbl">Read-along highlight</div>
+        <div class="set-sub">Colour of the word and ayah being recited</div>
+      </div>
+      <div class="swatches" id="follow-swatches">
+        <div class="sw on" style="background:#2fb98a" data-c="#2fb98a" onclick="setFollowColor(this.dataset.c)" title="Green"></div>
+        <div class="sw" style="background:#f5c542" data-c="#f5c542" onclick="setFollowColor(this.dataset.c)" title="Gold"></div>
+        <div class="sw" style="background:#4f9cf9" data-c="#4f9cf9" onclick="setFollowColor(this.dataset.c)" title="Blue"></div>
+        <div class="sw" style="background:#ff8a5c" data-c="#ff8a5c" onclick="setFollowColor(this.dataset.c)" title="Orange"></div>
+        <div class="sw" style="background:#e879f9" data-c="#e879f9" onclick="setFollowColor(this.dataset.c)" title="Pink"></div>
+        <div class="sw" style="background:#ffffff" data-c="#ffffff" onclick="setFollowColor(this.dataset.c)" title="White"></div>
+        <input type="color" class="color-pick" id="follow-custom" value="#2fb98a"
+               oninput="setFollowColor(this.value)" title="Custom highlight colour">
+      </div>
+    </div>
+    <div class="set-row">
+      <div>
         <div class="set-lbl">Crossfade</div>
         <div class="set-sub">Seconds between tracks</div>
       </div>
@@ -1527,6 +1554,25 @@ window.loadSettings = function() {
   if (s.marqueeSpeed)      { var e = document.getElementById('marquee-speed'); if (e) e.value = s.marqueeSpeed; }
   if (s.marquee === false) { var e = document.getElementById('tog-marquee');   if (e) e.checked = false; }
   if (s.gapless)           { var e = document.getElementById('tog-gapless');   if (e) e.checked = true; }
+  if (s.followColor) setFollowColor(s.followColor, true);
+  setTajweed(s.tajweed !== false);
+};
+
+/* ── Tajweed colours and read-along highlight ──────────────────── */
+window.setTajweed = function(on) {
+  saveSetting('tajweed', !!on);
+  document.documentElement.classList.toggle('tj-off', !on);
+  var t = document.getElementById('tog-tajweed'); if (t) t.checked = !!on;
+  document.querySelectorAll('.tj-tog, #mu-tj-btn').forEach(function(b) { b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+};
+window.setFollowColor = function(c, noSave) {
+  var m = /^#?([0-9a-f]{6})$/i.exec(c || ''); if (!m) return;
+  var n = parseInt(m[1], 16), rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255].join(', ');
+  document.documentElement.style.setProperty('--follow', '#' + m[1]);
+  document.documentElement.style.setProperty('--follow-rgb', rgb);
+  if (!noSave) saveSetting('followColor', '#' + m[1]);
+  document.querySelectorAll('#follow-swatches .sw').forEach(function(sw) { sw.classList.toggle('on', sw.dataset.c.toLowerCase() === ('#' + m[1]).toLowerCase()); });
+  var fp = document.getElementById('follow-custom'); if (fp) fp.value = '#' + m[1];
 };
 
 /* ── Accent colour ─────────────────────────────────────────────── */

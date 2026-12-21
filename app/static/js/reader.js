@@ -65,7 +65,7 @@ window.Reader = (function() {
           cum += w;
           var tr = st.trans === 'off' ? '' :
             '<p class="rv-tr" dir="ltr">' + QuranData.esc(d[st.trans][i]) + '</p>';
-          var toks = QuranData.tokens(ar), spans = toks.map(function(w, t) {
+          var spans = QuranData.wordsHtml(ar, d.tj && d.tj[i]).map(function(w, t) {
             return '<span class="w" data-t="' + t + '">' + w + '</span>';
           }).join(' ');
           html += '<div class="rv" data-i="' + idx + '">' +
@@ -253,7 +253,7 @@ window.Reader = (function() {
     if (!rv || !u) return;
     var old = rv.querySelector('.rv-wbw');
     if (old) { old.remove(); return; }
-    var d = st.data[u.s], toks = QuranData.tokens(d.ar[u.a - 1]), w = (d.w && d.w[u.a - 1]) || [];
+    var d = st.data[u.s], toks = QuranData.wordsHtml(d.ar[u.a - 1], d.tj && d.tj[u.a - 1]), w = (d.w && d.w[u.a - 1]) || [];
     var box = document.createElement('div');
     box.className = 'rv-wbw';
     box.innerHTML = toks.map(function(t, k) {

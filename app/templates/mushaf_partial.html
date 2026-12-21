@@ -10,11 +10,15 @@
       <select id="mu-juz" aria-label="Go to juz"></select>
       <label class="mu-page-in">Page <input id="mu-page" type="number" min="1" max="604" inputmode="numeric"></label>
       <button class="mu-tog" id="mu-trans-btn" aria-pressed="false" title="Show translation under each ayah">Translation</button>
+      <button class="mu-tog" id="mu-tj-btn" aria-pressed="true" title="Colour the tajweed rules">Tajweed</button>
+      <button class="mu-tog" id="mu-key-btn" aria-pressed="false" title="What the colours mean">Colour key</button>
+      <button class="mu-tog" id="mu-theme-btn" title="Light or dark page" aria-label="Light or dark page">◐</button>
       <button class="mu-tog tr-only" onclick="muFont(-1)" aria-label="Smaller text">A−</button>
       <button class="mu-tog tr-only" onclick="muFont(1)" aria-label="Larger text">A+</button>
     </div>
   </div>
 
+  <div class="mu-key" id="mu-key" hidden></div>
   <div class="mu-stage">
     <button class="mu-nav mu-next" onclick="muGo(muPage + 1)" aria-label="Next page">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
@@ -55,6 +59,24 @@
     root.classList.toggle('show-tr', showTr);
     trBtn.setAttribute('aria-pressed', showTr ? 'true' : 'false'); window.muGo(window.muPage);
   };
+  /* Light or dark page, tajweed colours on/off, colour key */
+  var theme = ls('qp_mushaf_theme', 'light');
+  var themeBtn = document.getElementById('mu-theme-btn');
+  function applyTheme() {
+    pageEl.classList.toggle('pg-dark', theme === 'dark');
+    themeBtn.textContent = theme === 'dark' ? '☾ Dark page' : '☀ Light page';
+  }
+  themeBtn.onclick = function() { theme = theme === 'dark' ? 'light' : 'dark'; lsSet('qp_mushaf_theme', theme); applyTheme(); };
+  var tjBtn = document.getElementById('mu-tj-btn'), keyBtn = document.getElementById('mu-key-btn'), keyEl = document.getElementById('mu-key');
+  function syncTj() { tjBtn.setAttribute('aria-pressed', QuranData.tajweedOn() ? 'true' : 'false'); }
+  tjBtn.onclick = function() { window.setTajweed(!QuranData.tajweedOn()); syncTj(); };
+  keyBtn.onclick = function() {
+    var on = keyEl.hidden;
+    keyEl.hidden = !on; keyBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (on) keyEl.innerHTML = QuranData.tajweedLegend();
+  };
+  syncTj();
+
   window.muFont = function(d) {
     font = Math.max(20, Math.min(54, font + d * 3)); lsSet(LS_FONT, font);
     pageEl.style.setProperty('--mu-font', font + 'px');
@@ -83,9 +105,9 @@
     window.muGo(window.muPage);
   });
 
-  function wordSpans(s, a, toks, from, to) {
+  function wordSpans(s, a, words, from, to) {
     var out = [];
-    for (var t = from; t <= to; t++) out.push('<span class="w" data-w="' + s + ':' + a + ':' + t + '">' + toks[t] + '</span>');
+    for (var t = from; t <= to; t++) out.push('<span class="w" data-w="' + s + ':' + a + ':' + t + '">' + words[t] + '</span>');
     return out.join(' ');
   }
 
@@ -125,6 +147,7 @@
     var render = showTr ? renderContinuous(p) : renderLines(p);
     render.then(function(first) {
       if (window.muPage !== p || !first) return;
+      QuranData.prefetchPages(p);
       QuranData.meta().then(function(m) {
         var info = m.surahs[first.s - 1];
         document.getElementById('mu-where').textContent = info.tr + ' · Juz ' + first.juz;
@@ -135,63 +158,70 @@
         document.getElementById('mu-juz').selectedIndex = first.juz - 1;
         var c = document.getElementById('content'); if (c) c.scrollTop = 0;
       });
+    }).catch(function() {
+      if (window.muPage === p) pageEl.innerHTML = '<p class="mu-err">Couldn\u2019t load this page. Check your connection and try again.</p>';
     });
   };
 
-  /* 15-line Madani page */
+  /* 15-line Madani page (one small file per page: /static/quran/pg/<p>.json) */
   function renderLines(p) {
-    return Promise.all([QuranData.pages(), QuranData.meta()]).then(function(r) {
-      var lines = r[0][p - 1], m = r[1], need = {};
-      lines.forEach(function(l) { (l[3] || []).forEach(function(sg) { need[sg[0]] = 1; }); });
-      return Promise.all(Object.keys(need).map(function(n) { return QuranData.surah(+n); })).then(function(list) {
-        if (window.muPage !== p) return null;
-        var data = {}; list.forEach(function(d) { data[d.n] = d; });
-        var first = null, html = '';
-        lines.forEach(function(l) {
-          var type = l[1];
-          if (type === 'sura') {
-            html += '<div class="mu-line hdr"><span class="q-surah-frame"><span class="q-surah-ar">' + m.surahs[l[2] - 1].ar + '</span></span></div>';
-          } else if (type === 'basmala') {
-            html += '<div class="mu-line bsm">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div>';
-          } else {
-            var parts = [];
-            l[3].forEach(function(sg) {
-              var d = data[sg[0]], a = sg[1], toks = QuranData.tokens(d.ar[a - 1]);
-              if (!first) first = { s: sg[0], juz: d.juz[a - 1] };
-              if (sg[2] !== null) parts.push(wordSpans(sg[0], a, toks, sg[2], sg[3]));
-              if (sg[4]) parts.push('<span class="mu-num">' + QuranData.ayahMark(a) + '</span>');
-            });
-            html += '<div class="mu-line txt">' + parts.join(' ') + '</div>';
-          }
-        });
-        var info = first ? m.surahs[first.s - 1] : null;
-        pageEl.className = 'mu-page lines' + (p <= 2 ? ' opening' : '');
-        pageEl.innerHTML =
-          '<div class="mu-head"><span>' + (info ? info.ar : '') + '</span><span>الجزء ' + (first ? QuranData.arNum(first.juz) : '') + '</span></div>' +
-          '<div class="mu-body">' + html + '</div>' +
-          '<div class="mu-pageno">' + QuranData.arNum(p) + '</div>';
-        muFit();
-        if (document.fonts && document.fonts.ready) document.fonts.ready.then(muFit);
-        return first;
+    return Promise.all([QuranData.page(p), QuranData.meta()]).then(function(r) {
+      if (window.muPage !== p) return null;
+      var pg = r[0], m = r[1], words = {};
+      function ayahWords(s, a) {
+        var k = s + ':' + a;
+        if (!words[k]) words[k] = QuranData.wordsHtml(pg.v[k][0], pg.v[k][1]);
+        return words[k];
+      }
+      var first = null, html = '';
+      pg.l.forEach(function(l) {
+        var type = l[1];
+        if (type === 'sura') {
+          html += '<div class="mu-line hdr"><span class="q-surah-frame"><span class="q-surah-ar">' + m.surahs[l[2] - 1].ar + '</span></span></div>';
+        } else if (type === 'basmala') {
+          html += '<div class="mu-line bsm">' + QuranData.wordsHtml('بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ', [[7, 8, 0], [15, 16, 0], [16, 17, 16], [24, 25, 2], [28, 29, 0], [29, 30, 16], [34, 36, 3]]).join(' ') + '</div>';
+        } else {
+          var parts = [];
+          l[3].forEach(function(sg) {
+            var v = pg.v[sg[0] + ':' + sg[1]];
+            if (!first) first = { s: sg[0], juz: v[4] };
+            if (sg[2] !== null) parts.push(wordSpans(sg[0], sg[1], ayahWords(sg[0], sg[1]), sg[2], sg[3]));
+            if (sg[4]) parts.push('<span class="mu-num">' + QuranData.ayahMark(sg[1]) + '</span>');
+          });
+          html += '<div class="mu-line txt">' + parts.join(' ') + '</div>';
+        }
       });
+      var info = first ? m.surahs[first.s - 1] : null;
+      pageEl.className = 'mu-page lines' + (p <= 2 ? ' opening' : '');
+      applyTheme();
+      pageEl.innerHTML =
+        '<div class="mu-head"><span>' + (info ? info.ar : '') + '</span><span>الجزء ' + (first ? QuranData.arNum(first.juz) : '') + '</span></div>' +
+        '<div class="mu-body">' + html + '</div>' +
+        '<div class="mu-pageno">' + QuranData.arNum(p) + '</div>';
+      muFit();
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(muFit);
+      return first;
     });
   }
 
   /* Continuous text with the translation under each ayah */
   function renderContinuous(p) {
-    return QuranData.pageVerses(p).then(function(res) {
+    return Promise.all([QuranData.page(p), QuranData.meta()]).then(function(r) {
       if (window.muPage !== p) return null;
-      var m = res.meta, html = '', lastS = null;
-      res.verses.forEach(function(v) {
-        if (v.s !== lastS) { if (v.a === 1) html += QuranData.surahHeader(m.surahs[v.s - 1]); lastS = v.s; }
-        var toks = QuranData.tokens(v.ar);
-        html += '<div class="mu-ayah-tr"><p class="mu-ar">' + wordSpans(v.s, v.a, toks, 0, toks.length - 1) +
-                ' <span class="mu-num">' + QuranData.ayahMark(v.a) + '</span></p>' +
-                '<p class="mu-tr" dir="ltr">' + QuranData.esc(v[trKey]) + '</p></div>';
+      var pg = r[0], m = r[1], html = '', lastS = null, first = null, tri = trKey === 'si' ? 3 : 2;
+      Object.keys(pg.v).forEach(function(k) {
+        var v = pg.v[k], sa = k.split(':').map(Number), s = sa[0], a = sa[1];
+        if (!first) first = { s: s, a: a, juz: v[4] };
+        if (s !== lastS) { if (a === 1) html += QuranData.surahHeader(m.surahs[s - 1]); lastS = s; }
+        var w = QuranData.wordsHtml(v[0], v[1]);
+        html += '<div class="mu-ayah-tr"><p class="mu-ar">' + wordSpans(s, a, w, 0, w.length - 1) +
+                ' <span class="mu-num">' + QuranData.ayahMark(a) + '</span></p>' +
+                '<p class="mu-tr" dir="ltr">' + QuranData.esc(v[tri]) + '</p></div>';
       });
       pageEl.className = 'mu-page with-tr';
+      applyTheme();
       pageEl.innerHTML = html;
-      return res.verses[0];
+      return first;
     });
   }
 
