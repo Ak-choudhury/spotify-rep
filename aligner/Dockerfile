@@ -18,10 +18,17 @@ ARG GPU=0
 RUN pip install --no-cache-dir "faster-whisper>=1.0,<2" \
  && if [ "$GPU" = "1" ]; then pip install --no-cache-dir "nvidia-cublas-cu12" "nvidia-cudnn-cu12>=9,<10"; fi
 ENV LD_LIBRARY_PATH=/usr/local/lib/python3.11/site-packages/nvidia/cublas/lib:/usr/local/lib/python3.11/site-packages/nvidia/cudnn/lib
+# Forced alignment fallback (fa.py): Meta's MMS aligner on the CPU + uroman romaniser.
+# The model (~1.2 GB) is downloaded once here; if that fails the aligner simply skips it.
+ENV TORCH_HOME=/fa
+RUN pip install --no-cache-dir torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu \
+ && pip install --no-cache-dir "uroman>=1.3,<2" \
+ && (python -c "import torchaudio; torchaudio.pipelines.MMS_FA.get_model(with_star=True); print('MMS_FA model ready')" \
+     || echo "!! Forced-alignment model download failed - that fallback will be skipped")
 WORKDIR /app
 COPY --from=convert /model /model
 COPY app/static/quran /quran
 COPY app/services/quran_service.py .
-COPY aligner/align.py .
+COPY aligner/align.py aligner/fa.py ./
 ENV PYTHONUNBUFFERED=1 QURAN_DIR=/quran QURAN_META=/quran/meta.json DB_PATH=/data/music.db
 CMD ["python", "align.py"]

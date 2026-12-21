@@ -40,6 +40,7 @@ HOURS = os.getenv("ALIGN_HOURS", "0-24")                # e.g. "1-7" = only 01:0
 IDLE_SLEEP = int(os.getenv("ALIGN_IDLE_SLEEP", "120"))  # seconds between scans when all done
 MIN_COVERAGE = float(os.getenv("ALIGN_MIN_COVERAGE", "0.35"))
 MIN_WORDS_PER_SEC = float(os.getenv("ALIGN_MIN_WPS", "0.2"))  # below this, retry without the voice detector
+FA_BELOW = float(os.getenv("FA_BELOW", "0.6"))  # try forced alignment when recognition covers less than this
 STATUS_PATH = os.path.join(os.path.dirname(DB_PATH), "aligner_status.json")
 _status = {"state": "starting", "model": None, "device": None, "since": time.time(),
            "current": None, "done": 0, "ok": 0, "failed": 0, "secs": 0.0, "recent": []}
@@ -559,7 +560,7 @@ def transcribe(path):
     env = rms_envelope(audio)
     thr = voice_threshold(env)
     words, n_added = fill_gaps(model, audio, words, env, thr)
-    transcribe.env, transcribe.thr, transcribe.added = env, thr, n_added
+    transcribe.env, transcribe.thr, transcribe.added, transcribe.audio = env, thr, n_added, audio
     return words
 
 
@@ -630,12 +631,29 @@ def process(conn, row, verbose=False):
                 wt[k] = [w if w is None else refine_onset(env, thr, w, before=0.25, after=0.15) for w in wt[k]]
                 wt[k][0] = x[2]
     ok = len(timings) >= 2 and cov >= MIN_COVERAGE
+    method, note = "recognised", ""
+    # Recognition couldn't follow it, but the title says which surah it is: find when
+    # each word of that known text is said instead (fa.py). Short recordings only.
+    if (not ok or cov < FA_BELOW) and surahs:
+        try:
+            import fa
+            if fa.available():
+                res = fa.align_known(transcribe.audio, build_sequence(surahs), norm)
+                if res:
+                    t2, w2, score = res
+                    note = f"forced alignment score {score:.2f}"
+                    if score >= fa.MIN_SCORE and len(t2) >= 2:
+                        used, timings, wt, cov, ok, method = surahs, t2, w2, 1.0, True, "forced"
+        except Exception as e:
+            note = f"forced alignment error: {e}"
     save(conn, row["id"], used if ok else [], timings if ok else [], "auto" if ok else "auto-failed",
          wt if ok else None)
     process.last = {"id": row["id"], "name": row["name"], "ok": ok, "ayat": len(timings) if ok else 0,
-                    "coverage": round(cov, 2), "surahs": used, "secs": round(time.time() - t0, 1), "at": time.time()}
+                    "coverage": round(cov, 2), "surahs": used, "secs": round(time.time() - t0, 1), "at": time.time(),
+                    "method": method, "note": note}
     msg = (f"#{row['id']} {row['name'][:60]!r}: {len(words)} words (+{getattr(transcribe, 'added', 0)} from gaps), "
-           f"{len(timings)} ayat synced, coverage {cov:.0%}, surahs {used}, {time.time() - t0:.0f}s -> {'auto' if ok else 'failed'}")
+           f"{len(timings)} ayat synced, coverage {cov:.0%}, surahs {used}, {time.time() - t0:.0f}s, {method}"
+           f"{' (' + note + ')' if note else ''} -> {'auto' if ok else 'failed'}")
     if verbose:
         print(json.dumps(timings[:20]))
     return msg
@@ -643,7 +661,12 @@ def process(conn, row, verbose=False):
 
 def main_loop():
     os.nice(10)
-    print(f"Aligner started: model={MODEL} threads={THREADS} hours={HOURS}", flush=True)
+    try:
+        import fa
+        fa_ok = fa.available()
+    except Exception:
+        fa_ok = False
+    print(f"Aligner started: model={MODEL} threads={THREADS} hours={HOURS} forced-alignment={'on' if fa_ok else 'off'}", flush=True)
     write_status(state="starting", model=MODEL, hours=HOURS)
     while True:
         if not in_hours():

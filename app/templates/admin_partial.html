@@ -448,7 +448,7 @@ window.syRefresh = function(withList){
     var rec=(w.recent||[]).map(function(r){
       return '<div class="sy-row"><span class="sy-pill sy-'+(r.ok?'full':'failed')+'">'+(r.ok?'✓':'✗')+'</span>'+
         '<span class="sy-name">'+syEsc(r.name)+'</span>'+
-        '<span class="sy-dim">'+(r.ok ? r.ayat+' ayat · '+Math.round(100*r.coverage)+'% heard' : syEsc(r.note||'couldn\'t match the recitation'))+
+        '<span class="sy-dim">'+(r.ok ? r.ayat+' ayat · '+(r.method==='forced' ? 'matched to the known text' : Math.round(100*r.coverage)+'% heard') : syEsc(r.note||'couldn\'t match the recitation'))+
         ' · '+syDur(r.secs)+'</span></div>';
     }).join('');
     document.getElementById('sy-recent').innerHTML = rec || '<p class="adm-hint">Nothing yet.</p>';
