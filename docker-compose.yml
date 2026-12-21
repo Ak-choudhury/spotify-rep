@@ -42,6 +42,7 @@ services:
       - DB_PATH=/data/music.db
       - ALIGN_THREADS=${ALIGN_THREADS:-2}
       - ALIGN_HOURS=${ALIGN_HOURS:-0-24}
+      - ALIGN_MODEL2=${ALIGN_MODEL2:-large-v3-turbo}   # cross-check model ("off" to skip)
       - TZ=Europe/London
     volumes:
       - /mnt/nas/quran:/music:ro

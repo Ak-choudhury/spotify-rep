@@ -41,6 +41,10 @@ IDLE_SLEEP = int(os.getenv("ALIGN_IDLE_SLEEP", "120"))  # seconds between scans 
 MIN_COVERAGE = float(os.getenv("ALIGN_MIN_COVERAGE", "0.35"))
 MIN_WORDS_PER_SEC = float(os.getenv("ALIGN_MIN_WPS", "0.2"))  # below this, retry without the voice detector
 FA_BELOW = float(os.getenv("FA_BELOW", "0.6"))  # try forced alignment when recognition covers less than this
+# Second, larger recogniser for cross-checking ("off" to skip). Downloaded once (~1.6 GB) and kept.
+MODEL2 = (os.getenv("ALIGN_MODEL2", "large-v3-turbo") or "off").strip()
+MODEL_CACHE = os.getenv("ALIGN_MODEL_CACHE") or None      # default: the aligner-models volume (Hugging Face cache)
+AGREE_SECS = float(os.getenv("ALIGN_AGREE_SECS", "1.0"))  # methods within this many seconds confirm each other
 STATUS_PATH = os.path.join(os.path.dirname(DB_PATH), "aligner_status.json")
 _status = {"state": "starting", "model": None, "device": None, "since": time.time(),
            "current": None, "done": 0, "ok": 0, "failed": 0, "secs": 0.0, "recent": []}
@@ -445,8 +449,28 @@ def plan_and_align(words, surahs):
 _model = None
 
 
-def _load_model():
+_models = {}
+
+
+def _load_model(name=None):
+    """The speech recogniser `name` (default: the Qur'an model), loaded once."""
     global _model
+    name = name or MODEL
+    if name != MODEL:
+        if name not in _models:
+            from faster_whisper import WhisperModel
+            device = _status.get("device", "cpu").split()[0] if _model is not None else "cpu"
+            compute = "int8_float16" if device == "cuda" else "int8"
+            try:
+                _models[name] = WhisperModel(name, device=device, compute_type=compute, cpu_threads=THREADS,
+                                             download_root=MODEL_CACHE)
+            except Exception as e:
+                print(f"{name} on {device}/{compute} failed ({e}); trying {'float32' if device == 'cuda' else 'int8'}", flush=True)
+                compute = "float32" if device == "cuda" else "int8"
+                _models[name] = WhisperModel(name, device=device, compute_type=compute, cpu_threads=THREADS,
+                                             download_root=MODEL_CACHE)
+            print(f"Cross-check model {name} loaded on {device} ({compute})", flush=True)
+        return _models[name]
     if _model is None:
         from faster_whisper import WhisperModel
         device = os.getenv("ALIGN_DEVICE", "auto")          # "cuda" for the GTX 1650, "cpu" otherwise
@@ -535,11 +559,12 @@ def fill_gaps(model, audio, words, env, thr, sr=16000, hop=0.02):
     return words, len(added)
 
 
-def transcribe(path):
+def transcribe(path, model_name=None, audio=None):
     """Recognised words [(word, start, end)], plus the loudness envelope."""
     from faster_whisper.audio import decode_audio
-    model = _load_model()
-    audio = decode_audio(path, sampling_rate=16000)
+    model = _load_model(model_name)
+    if audio is None:
+        audio = decode_audio(path, sampling_rate=16000)
     segments, _ = model.transcribe(
         audio, language="ar", task="transcribe", beam_size=1, vad_filter=True,
         word_timestamps=True, condition_on_previous_text=False,
@@ -605,6 +630,54 @@ def in_hours():
     return a <= h < b if a <= b else (h >= a or h < b)
 
 
+PRIORITY = {"forced": 0, "tarteel": 1, "whisper": 2}    # who wins when methods disagree
+
+
+def combine(cands):
+    """Cross-check the methods ayah by ayah.
+    cands: [(method, timings [[s, a, t], ...], word_times [[...], ...], coverage)].
+    An ayah placed by two or more methods within AGREE_SECS of each other is
+    confirmed, taking the time of the most precise of them (forced alignment, then
+    Tarteel, then Whisper); otherwise the most reliable method that placed it wins,
+    unconfirmed. Methods that covered too little of the recording
+    don't get a say on their own.
+    Returns (timings [[s, a, t, confirmed 0/1]], word_times, share confirmed)."""
+    by_key = {}
+    for method, timings, wt, cov in cands:
+        for k, x in enumerate(timings):
+            by_key.setdefault((x[0], x[1]), []).append(
+                (method, x[2], wt[k] if wt and k < len(wt) else None, cov))
+    out = []
+    for (s, a), got in by_key.items():
+        got.sort(key=lambda g: PRIORITY.get(g[0], 9))
+        best = None
+        for i in range(len(got)):              # biggest group of methods that agree with got[i]
+            grp = [g for g in got if abs(g[1] - got[i][1]) <= AGREE_SECS]
+            if len(grp) >= 2 and (best is None or len(grp) > len(best)):
+                best = grp
+        if best:                                # confirmed; the time comes from the most precise method
+            g = min(best, key=lambda g: PRIORITY.get(g[0], 9))
+            words = g[2] or next((x[2] for x in best if x[2]), None)
+            out.append([s, a, round(g[1], 2), 1, words])
+        else:
+            trusted = [g for g in got if g[3] >= MIN_COVERAGE or g[0] == "forced"]
+            if trusted:
+                g = trusted[0]
+                out.append([s, a, round(g[1], 2), 0, g[2]])
+    out.sort(key=lambda x: x[2])
+    # times must increase through the recording; drop an ayah that breaks the order
+    clean = []
+    for x in out:
+        if clean and x[2] <= clean[-1][2]:
+            if x[3] > clean[-1][3]:
+                clean[-1] = x
+            continue
+        clean.append(x)
+    conf = sum(x[3] for x in clean) / len(clean) if clean else 0.0
+    words = [x[4] for x in clean]
+    return [x[:4] for x in clean], words, conf
+
+
 def process(conn, row, verbose=False):
     t0 = time.time()
     surahs = [int(x) for x in (row["surahs"] or "").split(",") if x.strip().isdigit()]
@@ -621,39 +694,69 @@ def process(conn, row, verbose=False):
         return "missing file"
     full = transcribe(row["file_path"])
     words = [(w, st) for w, st, _ in full]
-    used, timings, cov = plan_and_align(words, surahs)
-    wt = getattr(plan_and_align, "word_times", [])
+    audio = transcribe.audio
     env, thr = getattr(transcribe, "env", None), getattr(transcribe, "thr", 0)
-    if env is not None and len(env):
-        for k, x in enumerate(timings):         # ayah and word starts: from the sound itself
-            x[2] = refine_onset(env, thr, x[2])
-            if k < len(wt) and wt[k]:
-                wt[k] = [w if w is None else refine_onset(env, thr, w, before=0.25, after=0.15) for w in wt[k]]
-                wt[k][0] = x[2]
-    ok = len(timings) >= 2 and cov >= MIN_COVERAGE
-    method, note = "recognised", ""
-    # Recognition couldn't follow it, but the title says which surah it is: find when
-    # each word of that known text is said instead (fa.py). Short recordings only.
-    if (not ok or cov < FA_BELOW) and surahs:
+
+    def snap(timings, wt):                       # ayah and word starts: from the sound itself
+        if env is not None and len(env):
+            for k, x in enumerate(timings):
+                x[2] = refine_onset(env, thr, x[2])
+                if k < len(wt) and wt[k]:
+                    wt[k] = [w if w is None else refine_onset(env, thr, w, before=0.25, after=0.15) for w in wt[k]]
+                    wt[k][0] = x[2]
+        return timings, wt
+
+    cands, notes, n_words = [], [], {"tarteel": len(words)}
+    # 1. the Qur'an recogniser
+    used, timings, cov = plan_and_align(words, surahs)
+    timings, wt = snap(timings, list(getattr(plan_and_align, "word_times", [])))
+    if timings:
+        cands.append(("tarteel", timings, wt, cov))
+    hint = surahs or used
+    # 2. a larger general recogniser, independently
+    if MODEL2.lower() not in ("off", "none", "0", ""):
+        try:
+            w2 = transcribe(row["file_path"], MODEL2, audio=audio)
+            n_words["whisper"] = len(w2)
+            u2, t2, c2 = plan_and_align([(w, st) for w, st, _ in w2], hint)
+            t2, wt2 = snap(t2, list(getattr(plan_and_align, "word_times", [])))
+            if t2:
+                cands.append(("whisper", t2, wt2, c2))
+                hint = hint or u2
+        except Exception as e:
+            notes.append(f"cross-check model error: {e}")
+    # 3. forced alignment to the known text (title names the surah, short recording)
+    if hint:
         try:
             import fa
             if fa.available():
-                res = fa.align_known(transcribe.audio, build_sequence(surahs), norm)
+                res = fa.align_known(audio, build_sequence(hint), norm)
                 if res:
-                    t2, w2, score = res
-                    note = f"forced alignment score {score:.2f}"
-                    if score >= fa.MIN_SCORE and len(t2) >= 2:
-                        used, timings, wt, cov, ok, method = surahs, t2, w2, 1.0, True, "forced"
+                    t3, w3, score = res
+                    notes.append(f"forced score {score:.2f}")
+                    if score >= fa.MIN_SCORE and len(t3) >= 2:
+                        cands.append(("forced", t3, w3, 1.0))
         except Exception as e:
-            note = f"forced alignment error: {e}"
+            notes.append(f"forced alignment error: {e}")
+
+    timings, wt, confirmed = combine(cands)
+    methods = [c[0] for c in cands]
+    cov = max([c[3] for c in cands] or [0.0])
+    used = []
+    for x in timings:
+        if x[0] not in used:
+            used.append(x[0])
+    ok = len(timings) >= 2 and (cov >= MIN_COVERAGE or "forced" in methods)
+    method = "+".join(methods) or "none"
+    note = "; ".join(notes)
     save(conn, row["id"], used if ok else [], timings if ok else [], "auto" if ok else "auto-failed",
          wt if ok else None)
     process.last = {"id": row["id"], "name": row["name"], "ok": ok, "ayat": len(timings) if ok else 0,
-                    "coverage": round(cov, 2), "surahs": used, "secs": round(time.time() - t0, 1), "at": time.time(),
-                    "method": method, "note": note}
-    msg = (f"#{row['id']} {row['name'][:60]!r}: {len(words)} words (+{getattr(transcribe, 'added', 0)} from gaps), "
-           f"{len(timings)} ayat synced, coverage {cov:.0%}, surahs {used}, {time.time() - t0:.0f}s, {method}"
-           f"{' (' + note + ')' if note else ''} -> {'auto' if ok else 'failed'}")
+                    "coverage": round(cov, 2), "confirmed": round(confirmed, 2), "surahs": used,
+                    "secs": round(time.time() - t0, 1), "at": time.time(), "method": method, "note": note}
+    msg = (f"#{row['id']} {row['name'][:60]!r}: words {n_words}, {len(timings)} ayat synced, "
+           f"{confirmed:.0%} confirmed by 2+ methods, coverage {cov:.0%}, surahs {used}, {time.time() - t0:.0f}s, "
+           f"{method}{' (' + note + ')' if note else ''} -> {'auto' if ok else 'failed'}")
     if verbose:
         print(json.dumps(timings[:20]))
     return msg
@@ -666,7 +769,8 @@ def main_loop():
         fa_ok = fa.available()
     except Exception:
         fa_ok = False
-    print(f"Aligner started: model={MODEL} threads={THREADS} hours={HOURS} forced-alignment={'on' if fa_ok else 'off'}", flush=True)
+    print(f"Aligner started: model={MODEL} cross-check={MODEL2} threads={THREADS} hours={HOURS} "
+          f"forced-alignment={'on' if fa_ok else 'off'}", flush=True)
     write_status(state="starting", model=MODEL, hours=HOURS)
     while True:
         if not in_hours():

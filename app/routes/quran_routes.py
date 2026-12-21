@@ -189,8 +189,11 @@ def align_tracks():
         cls, synced, expected = _sync_class(t)
         if want and cls != want:
             continue
+        tm = _json(t.ayah_timings) or []
+        checked = [x for x in tm if len(x) > 3]
         out.append({"id": t.id, "name": t.name, "artist": t.artist, "status": cls,
-                    "synced": synced, "expected": expected, "surahs": t.surahs or ""})
+                    "synced": synced, "expected": expected, "surahs": t.surahs or "",
+                    "confirmed": round(sum(1 for x in checked if x[3]) / len(checked), 2) if checked else None})
     return jsonify({"tracks": out[:500], "total": len(out)})
 
 

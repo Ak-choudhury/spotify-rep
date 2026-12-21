@@ -147,7 +147,9 @@
   </div>
   <!-- ══════════════════════════════ AYAH SYNC ══════════════════════════════ -->
   <div id="adm-sync" class="adm-pane" style="display:none">
-    <p class="adm-hint">The sync worker listens to each recitation and records when every ayah (and word) starts,
+    <p class="adm-hint">The sync worker listens to each recitation with two speech models (Tarteel's Qur'an model and Whisper),
+      and for short recordings also matches the known text directly. An ayah is <strong>confirmed</strong> when two of these agree.
+      It records when every ayah (and word) starts,
       so the read-along follows the reciter. Tracks it hasn't done yet, or couldn't do, use <strong>estimated</strong>
       positions based on ayah length. Updates every 10 seconds.</p>
 
@@ -448,7 +450,7 @@ window.syRefresh = function(withList){
     var rec=(w.recent||[]).map(function(r){
       return '<div class="sy-row"><span class="sy-pill sy-'+(r.ok?'full':'failed')+'">'+(r.ok?'✓':'✗')+'</span>'+
         '<span class="sy-name">'+syEsc(r.name)+'</span>'+
-        '<span class="sy-dim">'+(r.ok ? r.ayat+' ayat · '+(r.method==='forced' ? 'matched to the known text' : Math.round(100*r.coverage)+'% heard') : syEsc(r.note||'couldn\'t match the recitation'))+
+        '<span class="sy-dim">'+(r.ok ? r.ayat+' ayat · '+(r.confirmed!=null ? Math.round(100*r.confirmed)+'% confirmed' : r.method==='forced' ? 'matched to the known text' : Math.round(100*r.coverage)+'% heard') : syEsc(r.note||'couldn\'t match the recitation'))+
         ' · '+syDur(r.secs)+'</span></div>';
     }).join('');
     document.getElementById('sy-recent').innerHTML = rec || '<p class="adm-hint">Nothing yet.</p>';
@@ -468,6 +470,7 @@ window.syList = function(){
       document.getElementById('sy-list').innerHTML = d.tracks.map(function(t){
         var detail = t.status==='waiting' ? 'not checked yet'
                    : t.expected ? t.synced+' of '+t.expected+' ayat' : (t.synced ? t.synced+' ayat' : 'surah not known');
+        if (t.confirmed != null) detail += ' · '+Math.round(100*t.confirmed)+'% confirmed';
         var btn = (t.status==='manual'||t.status==='waiting') ? '' :
           '<button class="btn btn-g sy-btn" onclick="syRetry(null,'+t.id+',this)">Re-sync</button>';
         return '<div class="sy-row"><span class="sy-pill sy-'+t.status+'">'+SY_LABEL[t.status]+'</span>'+
