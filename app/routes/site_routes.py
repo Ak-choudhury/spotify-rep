@@ -1,8 +1,11 @@
-"""Public pages: about, legal, manifest, robots, sitemap, account deletion."""
+"""Public pages: about, legal, manifest, robots, sitemap, account deletion, Android app."""
+import json
+import os
+import re
 from datetime import datetime
 
 from flask import (Blueprint, render_template, current_app, jsonify, request,
-                   Response, redirect, url_for, flash)
+                   Response, redirect, url_for, flash, send_file, abort)
 from flask_login import login_required, current_user, logout_user
 from werkzeug.security import check_password_hash
 
@@ -58,10 +61,71 @@ def robots():
     return Response(body, mimetype="text/plain")
 
 
+# ── Android app ───────────────────────────────────────────────
+# tools/build_android.sh builds the APK on the server into data/android/.
+
+def _android_dir():
+    data = os.getenv("DATA_PATH") or os.path.join(os.path.dirname(current_app.root_path), "data")
+    return os.path.join(data, "android")
+
+
+def android_info():
+    """Version info of the built APK, or None when it hasn't been built yet."""
+    d = _android_dir()
+    if not os.path.isfile(os.path.join(d, "app.apk")):
+        return None
+    try:
+        with open(os.path.join(d, "app.json")) as f:
+            info = json.load(f)
+    except (OSError, ValueError):
+        info = {}
+    info["size"] = os.path.getsize(os.path.join(d, "app.apk"))
+    info["size_mb"] = round(info["size"] / 1048576, 1)
+    return info
+
+
+@site_bp.route("/.well-known/assetlinks.json")
+def assetlinks():
+    # Proves to Android that the app belongs to this site, so it opens without a browser bar.
+    path = os.path.join(_android_dir(), "assetlinks.json")
+    body = "[]"
+    if os.path.isfile(path):
+        with open(path) as f:
+            body = f.read()
+    resp = Response(body, mimetype="application/json")
+    resp.headers["Cache-Control"] = "public, max-age=3600"
+    return resp
+
+
+@site_bp.route("/download/android")
+def download_android():
+    if not android_info():
+        abort(404)
+    slug = re.sub(r"[^a-z0-9]+", "-", current_app.config["SITE_NAME"].lower().replace("'", "")).strip("-") or "app"
+    resp = send_file(os.path.join(_android_dir(), "app.apk"),
+                     mimetype="application/vnd.android.package-archive",
+                     as_attachment=True, download_name=f"{slug}.apk", max_age=0)
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@site_bp.route("/api/app-info")
+def app_info():
+    info = android_info()
+    return jsonify({"android": bool(info), "version": (info or {}).get("version"),
+                    "size_mb": (info or {}).get("size_mb")})
+
+
+@site_bp.route("/app")
+def get_app():
+    return render_template("get_app.html", page_title="Get the app", android=android_info(),
+                           page_description=f"Install {current_app.config['SITE_NAME']} on your phone or computer.")
+
+
 @site_bp.route("/sitemap.xml")
 def sitemap():
     url = current_app.config["SITE_URL"]
-    pages = ["/", "/mushaf", "/login", "/register"] + [f"/{p}" for p in LEGAL_PAGES]
+    pages = ["/", "/mushaf", "/app", "/login", "/register"] + [f"/{p}" for p in LEGAL_PAGES]
     items = "".join(f"<url><loc>{url}{p}</loc></url>" for p in pages)
     xml = f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{items}</urlset>'
     return Response(xml, mimetype="application/xml")

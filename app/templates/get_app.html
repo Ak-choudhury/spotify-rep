@@ -1,0 +1,130 @@
+{% extends "_public_layout.html" %}
+{% block head %}
+<style>
+  .app-page { max-width: 760px; margin: 0 auto; }
+  .app-hero { text-align: center; margin: 8px 0 26px; }
+  .app-hero img { width: 84px; height: 84px; border-radius: 22px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+  .app-hero h1 { margin: 14px 0 6px; font-size: clamp(26px, 4vw, 34px); letter-spacing: -.6px; }
+  .app-hero p { margin: 0 auto; max-width: 520px; color: var(--muted); }
+  .app-cards { display: grid; gap: 14px; }
+  .app-card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 20px 22px; }
+  .app-card.here { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(47,185,138,.15); }
+  .app-card h2 { margin: 0 0 4px; font-size: 18px; display: flex; align-items: center; gap: 10px; }
+  .app-card h2 .tag { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px;
+                      background: rgba(47,185,138,.15); color: var(--accent); display: none; }
+  .app-card.here h2 .tag { display: inline-block; }
+  .app-card .sub { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+  .app-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+  .app-btn { display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 999px; border: 0;
+             background: var(--accent); color: var(--accent-ink); font: 600 14.5px/1 inherit; font-family: inherit;
+             text-decoration: none; cursor: pointer; }
+  .app-btn:hover { background: #45cc9c; color: var(--accent-ink); }
+  .app-btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  .app-btn.ghost:hover { border-color: var(--accent); background: transparent; }
+  .app-btn[hidden] { display: none; }
+  .app-card ol { margin: 14px 0 0; padding-left: 20px; color: #cfd9d3; font-size: 14px; }
+  .app-card li { margin: 5px 0; }
+  .app-card .fine { margin: 12px 0 0; color: var(--muted); font-size: 12.5px; }
+  .app-done { display: none; text-align: center; background: var(--surface); border: 1px solid var(--accent);
+              border-radius: 18px; padding: 22px; margin-bottom: 14px; }
+  body.in-app .app-done { display: block; }
+</style>
+{% endblock %}
+{% block main %}
+<div class="app-page">
+  <div class="app-hero">
+    <img src="/static/img/icon-512.png" alt="" width="84" height="84">
+    <h1>Get the {{ site.name }} app</h1>
+    <p>Install it on your phone or computer. It opens straight to your recitations, keeps playing in the background, and your saved downloads work offline.</p>
+  </div>
+
+  <div class="app-done" id="app-done">
+    <strong>You're already using the app.</strong>
+    <p class="sub" style="margin:6px 0 0">Nothing else to install. <a href="/">Back to listening</a></p>
+  </div>
+
+  <div class="app-cards">
+    <section class="app-card" id="card-android">
+      <h2>Android <span class="tag">Your device</span></h2>
+      {% if android %}
+      <p class="sub">Version {{ android.version or "1.0" }} · {{ android.size_mb }} MB · Android 5 or newer</p>
+      <div class="app-btns">
+        <a class="app-btn" href="/download/android" download>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          Download the app (APK)
+        </a>
+        <button class="app-btn ghost" type="button" data-install hidden>Or install from Chrome</button>
+      </div>
+      <ol>
+        <li>Tap <strong>Download the app</strong>, then open the file when it finishes.</li>
+        <li>If Android asks, allow your browser to <strong>install unknown apps</strong> (this is normal for apps from outside the Play Store).</li>
+        <li>Tap <strong>Install</strong>, then open {{ site.name }} from your home screen.</li>
+      </ol>
+      <p class="fine">The app uses Chrome to show the site, so keep Chrome installed. Updates: download again from this page and install over the top — your account and downloads stay.</p>
+      {% else %}
+      <p class="sub">Install it straight from Chrome: it works the same as the app.</p>
+      <div class="app-btns">
+        <button class="app-btn" type="button" data-install hidden>Install</button>
+      </div>
+      <ol>
+        <li>Open this site in <strong>Chrome</strong>.</li>
+        <li>Tap the <strong>⋮</strong> menu, then <strong>Add to Home screen</strong> → <strong>Install</strong>.</li>
+      </ol>
+      {% endif %}
+    </section>
+
+    <section class="app-card" id="card-ios">
+      <h2>iPhone and iPad <span class="tag">Your device</span></h2>
+      <p class="sub">Add it to your Home Screen from Safari: it opens full-screen like any other app.</p>
+      <ol>
+        <li>Open this site in <strong>Safari</strong>.</li>
+        <li>Tap the <strong>Share</strong> button (the square with an arrow).</li>
+        <li>Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li>
+      </ol>
+    </section>
+
+    <section class="app-card" id="card-desktop">
+      <h2>Computer <span class="tag">Your device</span></h2>
+      <p class="sub">Chrome and Edge can install it as a desktop app with its own window.</p>
+      <div class="app-btns">
+        <button class="app-btn" type="button" data-install hidden>Install on this computer</button>
+      </div>
+      <ol>
+        <li>Open this site in <strong>Chrome</strong> or <strong>Edge</strong>.</li>
+        <li>Click the <strong>install icon</strong> at the right of the address bar (or menu → <strong>Install {{ site.name }}</strong>).</li>
+      </ol>
+    </section>
+  </div>
+</div>
+
+<script>
+(function () {
+  var ua = navigator.userAgent || '';
+  var isAndroid = /Android/i.test(ua);
+  var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  var inApp = false;
+  try { inApp = localStorage.getItem('inAndroidApp') === '1'; } catch (e) {}
+  if (standalone || inApp) document.body.classList.add('in-app');
+
+  var mine = document.getElementById(isAndroid ? 'card-android' : isIOS ? 'card-ios' : 'card-desktop');
+  if (mine) { mine.classList.add('here'); mine.parentNode.insertBefore(mine, mine.parentNode.firstChild); }
+
+  // One-tap install where the browser offers it (Chrome, Edge, Samsung Internet)
+  var deferred = null;
+  var btns = document.querySelectorAll('[data-install]');
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault(); deferred = e;
+    btns.forEach(function (b) { b.hidden = false; });
+  });
+  btns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      if (!deferred) return;
+      deferred.prompt();
+      deferred.userChoice.finally(function () { deferred = null; btns.forEach(function (x) { x.hidden = true; }); });
+    });
+  });
+  window.addEventListener('appinstalled', function () { btns.forEach(function (x) { x.hidden = true; }); });
+})();
+</script>
+{% endblock %}

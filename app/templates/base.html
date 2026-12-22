@@ -774,7 +774,7 @@
     }
   </style>
   <!-- Design layer (overrides the inline styles above) -->
-  <link rel="stylesheet" href="/static/css/app.css?v=4">
+  <link rel="stylesheet" href="/static/css/app.css?v=5">
   <script src="/static/js/quran.js?v=4" defer></script>
   <script src="/static/js/reader.js?v=4" defer></script>
   <script>
@@ -882,6 +882,12 @@
         <a class="sb-cta-link" href="/login">I already have an account</a>
       </div>
       {% endif %}
+      <a class="sidebar-link get-app-link" href="/app" style="margin-top:10px">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7"/><path d="m9 11 3 3 3-3"/>
+        </svg>
+        Get the app
+      </a>
     </div>
     <div class="sb-foot">
       <a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/copyright">Credits</a>
@@ -1378,6 +1384,13 @@
         <input type="checkbox" id="tog-gapless" onchange="saveSetting('gapless',this.checked)">
         <div class="tog-t"></div>
       </label>
+    </div>
+    <div class="set-row get-app-link">
+      <div>
+        <div class="set-lbl">Install the app</div>
+        <div class="set-sub">Android app, or add it to your home screen</div>
+      </div>
+      <div class="set-links"><a href="/app">Get the app</a></div>
     </div>
     <div class="set-row set-col">
       <div class="set-lbl">Account &amp; privacy</div>
@@ -2427,6 +2440,35 @@ window.initMarquees = function() {
 
   document.querySelectorAll('.mq').forEach(function(el) { window.mqObs.observe(el); });
 };
+
+/* ── Android app / installed app ─────────────────────────────────
+   Inside the Android app (or an installed web app) hide "Get the app";
+   in Android browsers offer the app once, with a dismissible bar. */
+(function() {
+  if (window._appPromoDone) return; window._appPromoDone = true;
+  var inApp = false;
+  try {
+    if (/[?&]source=android\b/.test(location.search) || /^android-app:\/\//.test(document.referrer)) localStorage.setItem('inAndroidApp', '1');
+    inApp = localStorage.getItem('inAndroidApp') === '1';
+  } catch (e) {}
+  if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) inApp = true;
+  if (inApp) { document.documentElement.classList.add('in-app'); return; }
+  if (!/Android/i.test(navigator.userAgent)) return;
+  var seen = null; try { seen = localStorage.getItem('appPromoDismissed'); } catch (e) {}
+  if (seen) return;
+  fetch('/api/app-info').then(function(r) { return r.json(); }).then(function(info) {
+    if (!info.android) return;
+    var bar = document.createElement('div');
+    bar.className = 'app-promo';
+    bar.innerHTML = '<img src="/static/img/icon-192.png" alt="" width="36" height="36">' +
+      '<div><strong>Get the app</strong><span>Faster to open, plays in the background</span></div>' +
+      '<a href="/app">Install</a><button aria-label="Not now">&times;</button>';
+    function done() { try { localStorage.setItem('appPromoDismissed', Date.now()); } catch (e) {} bar.remove(); }
+    bar.querySelector('button').onclick = done;
+    bar.querySelector('a').addEventListener('click', done);
+    setTimeout(function() { document.body.appendChild(bar); }, 2500);
+  }).catch(function() {});
+})();
 
 /* ── Service Worker ────────────────────────────────────────────── */
 if ('serviceWorker' in navigator) {

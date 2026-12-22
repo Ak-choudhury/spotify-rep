@@ -1,0 +1,71 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Values come from tools/build_android.sh (site name and address from .env).
+def host     = (project.findProperty('hostName') ?: 'quran.akdev.uk').toString()
+def appName  = (project.findProperty('appName') ?: "Mutma'innah").toString()
+def colour   = '#0b100e'
+// Android string resources need \' and \" escaped
+def esc = { String s -> s.replace('\\', '\\\\').replace("'", "\\'").replace('"', '\\"') }
+
+android {
+    namespace 'uk.akdev.quran'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'uk.akdev.quran'
+        minSdk 21
+        targetSdk 35
+        versionCode((project.findProperty('versionCode') ?: '1').toString().toInteger())
+        versionName((project.findProperty('versionName') ?: '1.0').toString())
+
+        resValue 'string', 'appName', esc(appName)
+        resValue 'string', 'launcherName', esc(appName)
+        resValue 'string', 'launchUrl', "https://${host}/?source=android"
+        resValue 'string', 'hostName', host
+        resValue 'string', 'providerAuthority', 'uk.akdev.quran.fileprovider'
+        resValue 'string', 'fallbackType', 'customtabs'
+        resValue 'string', 'assetStatements',
+            '[{\\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"], ' +
+            '\\"target\\": {\\"namespace\\": \\"web\\", \\"site\\": \\"https://' + host + '\\"}}]'
+        resValue 'color', 'colorPrimary', colour
+        resValue 'color', 'colorPrimaryDark', colour
+        resValue 'color', 'navigationColor', colour
+        resValue 'color', 'navigationColorDark', colour
+        resValue 'color', 'navigationDividerColor', colour
+        resValue 'color', 'navigationDividerColorDark', colour
+        resValue 'color', 'backgroundColor', colour
+        resValue 'integer', 'splashScreenFadeOutDuration', '300'
+    }
+
+    signingConfigs {
+        release {
+            def ks = System.getenv('ANDROID_KEYSTORE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias 'app'
+                keyPassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    lint {
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+}

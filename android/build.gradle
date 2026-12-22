@@ -1,0 +1,6 @@
+// Android app for the website: a Trusted Web Activity (the site opens full-screen in Chrome,
+// so background audio, offline downloads and media controls work as they do on the web).
+// Built by tools/build_android.sh on the server; see android/README.md.
+plugins {
+    id 'com.android.application' version '8.9.1' apply false
+}

@@ -554,3 +554,18 @@ body.reader-open #reader { transform: none; opacity: 1; visibility: visible; poi
 .tj-key .tj { font-family: 'Amiri Quran', serif; font-size: 16px; }
 .tj-off .tj-legend .tj { color: inherit; }
 .mu-err { text-align: center; color: var(--pg-soft); padding: 60px 10px; font-size: 15px; }
+
+/* ── Get the app ── */
+.in-app .get-app-link { display: none !important; }
+.app-promo { position: fixed; z-index: 900; left: 50%; top: 64px; transform: translateX(-50%);
+  width: min(440px, calc(100vw - 20px)); display: flex; align-items: center; gap: 12px;
+  padding: 10px 10px 10px 12px; border-radius: 16px; background: var(--surface2, #17201c);
+  border: 1px solid var(--border); box-shadow: 0 12px 36px rgba(0,0,0,.45); animation: promoIn .3s ease; }
+.app-promo img { border-radius: 9px; flex-shrink: 0; }
+.app-promo div { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.app-promo strong { font-size: 14px; }
+.app-promo span { font-size: 12.5px; color: var(--muted); }
+.app-promo a { padding: 8px 14px; border-radius: 999px; background: var(--accent); color: var(--accent-ink);
+  font-weight: 650; font-size: 13.5px; text-decoration: none; }
+.app-promo button { background: none; border: 0; color: var(--muted); font-size: 22px; line-height: 1; padding: 4px 6px; cursor: pointer; }
+@keyframes promoIn { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }

@@ -13,3 +13,6 @@ instance/
 *.db.bak
 __pycache__/
 thumbnails/
+
+# Android signing key (never commit)
+android-key/
