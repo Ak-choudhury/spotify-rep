@@ -602,16 +602,34 @@ def db():
     return conn
 
 
+ORDER = os.getenv("ALIGN_ORDER", "shortest")   # "shortest" first, or "popular" (most listened first)
+_sizes = {}
+
+
+def _size(path):
+    """File size as a stand-in for length (cached: the share is over the network)."""
+    if path not in _sizes:
+        try:
+            _sizes[path] = os.path.getsize(path)
+        except OSError:
+            _sizes[path] = 0                    # missing file: handle it straight away
+    return _sizes[path]
+
+
 def next_track(conn):
-    """Most-listened recitation that still needs syncing."""
-    return conn.execute("""
-        SELECT t.id, t.name, t.file_path, t.surahs
+    """The next recitation that still needs syncing: the shortest one by default,
+    so short surahs are done first and long ones (al-Baqarah…) wait until the end."""
+    rows = conn.execute("""
+        SELECT t.id, t.name, t.file_path, t.surahs, COALESCE(l.c, 0) AS plays
         FROM track t
         LEFT JOIN (SELECT track_id, COUNT(*) c FROM listen_event GROUP BY track_id) l ON l.track_id = t.id
         WHERE (t.media_type IS NULL OR t.media_type != 'video')
-          AND t.timings_source IS NULL AND (t.ayah_timings IS NULL OR t.ayah_timings = '')
-        ORDER BY COALESCE(l.c, 0) DESC, t.id
-        LIMIT 1""").fetchone()
+          AND t.timings_source IS NULL AND (t.ayah_timings IS NULL OR t.ayah_timings = '')""").fetchall()
+    if not rows:
+        return None
+    if ORDER == "popular":
+        return min(rows, key=lambda r: (-r["plays"], r["id"]))
+    return min(rows, key=lambda r: (_size(r["file_path"]), r["id"]))
 
 
 def save(conn, tid, surahs, timings, source, word_times=None):

@@ -45,6 +45,7 @@ services:
       - ALIGN_MODEL2=${ALIGN_MODEL2:-large-v3-turbo}   # cross-check model ("off" to skip)
       - ALIGN_CROSSCHECK_BELOW=${ALIGN_CROSSCHECK_BELOW:-0.8}   # cross-check only tracks Tarteel heard less of (1 = all)
       - FA_LONG_BUDGET=${FA_LONG_BUDGET:-900}   # long tracks: seconds of audio to re-check between agreed ayat (0 = off)
+      - ALIGN_ORDER=${ALIGN_ORDER:-shortest}   # "shortest" tracks first, or "popular" (most listened first)
       - TZ=Europe/London
     volumes:
       - /mnt/nas/quran:/music:ro
