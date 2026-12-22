@@ -141,8 +141,9 @@ def emissions(audio):
             chunk = audio[i:i + step]
             if len(chunk) < SR // 4:
                 break
+            # MMS_FA already returns log-probabilities, with the star column (log 1 = 0: free) appended
             em, _ = model(torch.from_numpy(np.ascontiguousarray(chunk, dtype=np.float32)).unsqueeze(0))
-            out.append(torch.log_softmax(em[0], dim=-1).numpy())
+            out.append(em[0].numpy())
     lp = np.concatenate(out)
     return lp, (len(audio) / SR) / len(lp)
 
@@ -187,7 +188,12 @@ def viterbi(lp, tokens, blank=0):
     return first, float(np.mean(tok_lp)) if tok_lp else float("-inf")
 
 
-def align_known(audio, sequence, norm, last_words=None):
+def align_known(audio, sequence, norm, last_words=None, between=False):
+    """between=True: allow other speech between ayat (e.g. a spoken translation after each one)."""
+    return _align_known(audio, sequence, norm, last_words, between)
+
+
+def _align_known(audio, sequence, norm, last_words=None, between=False):
     """Times for every ayah of `sequence` (from align.build_sequence) in `audio`.
     Returns (timings [[s, a, t]], word_times [[t, ...] per ayah], score) or None."""
     secs = len(audio) / SR
@@ -199,18 +205,25 @@ def align_known(audio, sequence, norm, last_words=None):
         return None
     star = labels["*"]
     tokens, starts = [star], []                       # star: isti'adha, basmala, du'a… before
-    for _, _, _, rom in words:
+    prev_k = words[0][0]
+    for k, _, _, rom in words:
+        if between and k != prev_k:                   # a new ayah: room for a translation in between
+            tokens.append(star)
+        prev_k = k
         starts.append(len(tokens))
         tokens += [labels[c] for c in rom]
     tokens.append(star)                               # …and anything after
     lp, frame = emissions(audio)
     if len(lp) * (2 * len(tokens) + 1) > 3e8:          # too big for memory
         return None
-    first, score = viterbi(lp, np.array(tokens))
+    first, _ = viterbi(lp, np.array(tokens))
     if first is None:
         return None
-    # how well the sound matches each ayah's letters (mean log-prob), for checking anchors
+    # how well the sound matches the letters (mean log-prob per letter; the free star
+    # token is left out, or it would flatter the score)
     tsc = viterbi.token_scores
+    letter = [tsc[st + i] for (_, _, _, rom), st in zip(words, starts) for i in range(len(rom))]
+    score = float(np.mean(letter)) if letter else float("-inf")
     per_ayah = {}
     for (k, _, _, rom), st in zip(words, starts):
         per_ayah.setdefault(k, []).extend(tsc[st:st + len(rom)])

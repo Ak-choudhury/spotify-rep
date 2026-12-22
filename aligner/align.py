@@ -654,6 +654,14 @@ def in_hours():
     return a <= h < b if a <= b else (h >= a or h < b)
 
 
+_TRANSLATED = re.compile(r"translat|ترجم|tafsir|tafseer|تفسير|meaning", re.I)
+
+
+def has_translation(name):
+    """Recordings with a spoken translation (or commentary) between the ayat."""
+    return bool(_TRANSLATED.search(name or ""))
+
+
 def fa_sequence(hint, cands, margin=2):
     """The ayat forced alignment should look for. When the recognisers already placed
     some ayat, only the stretch they heard (plus a couple either side): an excerpt of
@@ -673,7 +681,7 @@ def fa_sequence(hint, cands, margin=2):
     return seq
 
 
-def anchored_fa(fa, audio, timings, used):
+def anchored_fa(fa, audio, timings, used, between=False):
     """Forced alignment for a long recording, a slice at a time. The ayat both
     recognisers agree on are anchors; between two anchors we know exactly which
     ayat must come, so each slice is matched against just those. A slice counts
@@ -696,11 +704,10 @@ def anchored_fa(fa, audio, timings, used):
         if t1 - t0 > FA_SLICE_MAX or t1 - t0 > budget:
             continue
         budget -= t1 - t0
-        lo, hi = max(0, k0), min(len(seq) - 1, k1)
-        # the closing anchor: just its first word, to pin where it starts
-        a0, a1 = max(0.0, t0 - 0.5), min(secs, t1 + (3.0 if k1 < len(seq) else 1.0))
-        res = fa.align_known(audio[int(a0 * SR):int(a1 * SR)], seq[lo:hi + 1], norm,
-                             last_words=1 if k1 < len(seq) else None)
+        # from the opening anchor up to where the next agreed ayah starts (its text isn't needed)
+        lo, hi = max(0, k0), k1 - 1
+        a0, a1 = max(0.0, t0 - 0.5), (min(secs, t1) if k1 < len(seq) else secs)
+        res = fa.align_known(audio[int(a0 * SR):int(a1 * SR)], seq[lo:hi + 1], norm, between=between)
         if not res:
             continue
         t, w, score = res
@@ -709,11 +716,14 @@ def anchored_fa(fa, audio, timings, used):
         got = {(x[0], x[1]): round(x[2] + a0, 2) for x in t}
         sc = getattr(fa.align_known, "ayah_scores", {})
         ok = True
-        for k, ta in ((k0, t0), (k1, t1)):      # the anchors must land where we trusted them,
-            if 0 <= k < len(seq):               # and actually sound like their ayah there
-                key = (seq[k][0], seq[k][1])
-                if key not in got or abs(got[key] - ta) > AGREE_SECS or sc.get(key, -99) < fa.ANCHOR_MIN:
-                    ok = False
+        if k0 >= 0:                             # the opening anchor lands where we trusted it, and sounds like it
+            key = (seq[k0][0], seq[k0][1])
+            if key not in got or abs(got[key] - t0) > AGREE_SECS or sc.get(key, -99) < fa.ANCHOR_MIN:
+                ok = False
+        inner = [sc.get((seq[k][0], seq[k][1]), -99) for k in range(k0 + 1, k1)]
+        # every ayah in between must sound like itself: a wrong (too early) closing anchor squeezes them
+        if not inner or min(inner) < 2 * fa.ANCHOR_MIN or sum(inner) / len(inner) < fa.ANCHOR_MIN:
+            ok = False
         if not ok:
             continue
         inside = {(seq[k][0], seq[k][1]) for k in range(k0 + 1, k1)}
@@ -825,7 +835,7 @@ def process(conn, row, verbose=False):
         try:
             import fa
             if fa.available():
-                res = fa.align_known(audio, fa_sequence(hint, cands), norm)
+                res = fa.align_known(audio, fa_sequence(hint, cands), norm, between=has_translation(row["name"]))
                 if res:
                     t3, w3, score = res
                     notes.append(f"forced score {score:.2f}")
@@ -847,7 +857,7 @@ def process(conn, row, verbose=False):
         try:
             import fa
             if fa.available():
-                t4, w4 = anchored_fa(fa, audio, timings, used_now or hint)
+                t4, w4 = anchored_fa(fa, audio, timings, used_now or hint, between=has_translation(row["name"]))
                 if t4:
                     cands.append(("anchored", t4, w4, 1.0))
                     timings, wt, confirmed = combine(cands)
