@@ -774,7 +774,7 @@
     }
   </style>
   <!-- Design layer (overrides the inline styles above) -->
-  <link rel="stylesheet" href="/static/css/app.css?v=5">
+  <link rel="stylesheet" href="/static/css/app.css?v=6">
   <script src="/static/js/quran.js?v=4" defer></script>
   <script src="/static/js/reader.js?v=4" defer></script>
   <script>
@@ -916,6 +916,12 @@
       </div>
 
       <div class="topbar-right">
+        <a href="/app" id="tb-getapp" class="tb-app get-app-link" title="Get the app">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7"/><path d="m9 11 3 3 3-3"/>
+          </svg>
+          <span>Get the app</span>
+        </a>
         <button class="icon-btn" title="Settings" onclick="openOverlay('settings-modal')">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="3"/>
@@ -2454,6 +2460,10 @@ window.initMarquees = function() {
   if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) inApp = true;
   if (inApp) { document.documentElement.classList.add('in-app'); return; }
   if (!/Android/i.test(navigator.userAgent)) return;
+  fetch('/api/app-info').then(function(r) { return r.json(); }).then(function(info) {
+    var b = document.getElementById('tb-getapp');
+    if (info.android && b) { b.href = '/download/android'; b.setAttribute('download', ''); b.title = 'Download the Android app'; }
+  }).catch(function() {});
   var seen = null; try { seen = localStorage.getItem('appPromoDismissed'); } catch (e) {}
   if (seen) return;
   fetch('/api/app-info').then(function(r) { return r.json(); }).then(function(info) {
