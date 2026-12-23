@@ -11,7 +11,7 @@ def esc = { String s -> s.replace('\\', '\\\\').replace("'", "\\'").replace('"',
 
 android {
     namespace 'uk.akdev.quran'
-    compileSdk 35
+    compileSdk 36
 
     defaultConfig {
         applicationId 'uk.akdev.quran'

@@ -17,7 +17,7 @@ RUN mkdir -p ${ANDROID_HOME}/cmdline-tools && cd /tmp \
     && rm tools.zip
 
 RUN yes | sdkmanager --licenses > /dev/null \
-    && sdkmanager "platforms;android-35" "build-tools;35.0.0" > /dev/null
+    && sdkmanager "platforms;android-36" "build-tools;35.0.0" > /dev/null
 
 RUN curl -fsSLo /tmp/gradle.zip https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip \
     && unzip -q /tmp/gradle.zip -d /opt && rm /tmp/gradle.zip
