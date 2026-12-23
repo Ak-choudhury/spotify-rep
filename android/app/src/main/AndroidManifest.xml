@@ -16,7 +16,7 @@
             android:name="asset_statements"
             android:resource="@string/assetStatements" />
 
-        <activity android:name="com.google.androidbrowserhelper.trusted.LauncherActivity"
+        <activity android:name=".LauncherActivity"
             android:alwaysRetainTaskState="true"
             android:label="@string/launcherName"
             android:exported="true">
@@ -60,6 +60,7 @@
 
         <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" />
         <activity android:name="com.google.androidbrowserhelper.trusted.WebViewFallbackActivity"
+            android:theme="@style/Theme.Fallback"
             android:configChanges="orientation|screenSize" />
 
         <provider
