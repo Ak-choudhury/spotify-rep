@@ -15,7 +15,7 @@ android {
 
     defaultConfig {
         applicationId 'uk.akdev.quran'
-        minSdk 21
+        minSdk 24
         targetSdk 35
         versionCode((project.findProperty('versionCode') ?: '1').toString().toInteger())
         versionName((project.findProperty('versionName') ?: '1.0').toString())
