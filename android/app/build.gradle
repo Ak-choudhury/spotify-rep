@@ -25,7 +25,7 @@ android {
         resValue 'string', 'launchUrl', "https://${host}/?source=android"
         resValue 'string', 'hostName', host
         resValue 'string', 'providerAuthority', 'uk.akdev.quran.fileprovider'
-        resValue 'string', 'fallbackType', 'customtabs'
+        resValue 'string', 'fallbackType', 'webview'
         resValue 'string', 'assetStatements',
             '[{\\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"], ' +
             '\\"target\\": {\\"namespace\\": \\"web\\", \\"site\\": \\"https://' + host + '\\"}}]'
