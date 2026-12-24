@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, jsonify, url_for
+from flask import Blueprint, render_template, request, jsonify, url_for, session, abort, current_app
 from flask_login import login_required, current_user
 
 from app.models import Track, Playlist
@@ -91,6 +91,54 @@ def index():
         video_playlists=video_playlists,
         search=search
     )
+
+
+# ── Share links ───────────────────────────────────────────────
+
+def _share_url(track):
+    return f"{current_app.config['SITE_URL'].rstrip('/')}/t/{track.share_id}"
+
+
+@library_bp.route("/api/track/<int:track_id>/share")
+def track_share(track_id):
+    """Share link for a track (anyone can share, guests included)."""
+    track = Track.query.get_or_404(track_id)
+    if not track.share_id:
+        from app.models.track import assign_share_ids
+        assign_share_ids()
+    artist = "" if (track.artist or "").strip().lower() in ("", "unknown") else track.artist
+    return jsonify({"id": track.share_id, "url": _share_url(track), "name": track.name, "artist": artist})
+
+
+@library_bp.route("/t/<code>")
+def shared_track(code):
+    """A shared track: opens the site with that recitation ready to play,
+    with its title, reciter and artwork in link previews."""
+    track = Track.query.filter_by(share_id=code.lower()).first()
+    if not track:
+        abort(404)
+    if not current_user.is_authenticated:
+        session["guest_track"] = track.id          # a shared track always plays for guests
+    is_video = track.media_type == "video"
+    artist = "" if (track.artist or "").strip().lower() in ("", "unknown") else track.artist
+    base = current_app.config["SITE_URL"].rstrip("/")
+    thumb = url_for("video.video_thumbnail" if is_video else "stream.thumbnail", track_id=track.id)
+    shared = {"id": track.id, "share": track.share_id, "name": track.name, "artist": artist,
+              "video": is_video, "thumb": thumb,
+              "audio": None if is_video else url_for("stream.stream", track_id=track.id)}
+    meta = dict(page_title=f"{track.name}" + (f" — {artist}" if artist else ""),
+                page_description=f"Listen to {track.name}" + (f" recited by {artist}" if artist else "")
+                                 + f" on {current_app.config['SITE_NAME']}.",
+                og_image=(base + thumb) if track.thumbnail_path else None, og_type="music.song" if not is_video else "video.other",
+                canonical=_share_url(track))
+    if is_video:
+        return render_template("base.html", _active_url=f"/video/?v={track.id}", shared=shared, **meta)
+    search = ""
+    tracks_query = _library_query(search)
+    playlists, video_playlists = _user_playlists()
+    return render_template("base.html", tracks=tracks_query.limit(PAGE_SIZE).all(),
+                           total=tracks_query.count(), page_size=PAGE_SIZE, playlists=playlists,
+                           video_playlists=video_playlists, search=search, shared=shared, **meta)
 
 
 @library_bp.route("/library")

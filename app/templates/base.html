@@ -774,7 +774,7 @@
     }
   </style>
   <!-- Design layer (overrides the inline styles above) -->
-  <link rel="stylesheet" href="/static/css/app.css?v=6">
+  <link rel="stylesheet" href="/static/css/app.css?v=7">
   <script src="/static/js/quran.js?v=4" defer></script>
   <script src="/static/js/reader.js?v=4" defer></script>
   <script>
@@ -782,6 +782,7 @@
     window.GUEST_TRACK = {{ session.get('guest_track')|tojson if is_guest else 'null' }};
     window.IS_ADMIN    = {{ 'true' if (current_user.is_authenticated and current_user.is_admin) else 'false' }};
     window.SITE_NAME   = {{ site.name|tojson }};
+    window.SHARED      = {{ shared|tojson if shared else 'null' }};
   </script>
 </head>
 <body class="{{ 'is-guest' if is_guest else 'is-user' }}">
@@ -974,6 +975,7 @@
       <button class="rd-tool" onclick="Reader.fontStep(-1)" aria-label="Smaller text">A−</button>
       <button class="rd-tool" onclick="Reader.fontStep(1)" aria-label="Larger text">A+</button>
       <button class="rd-tool tj-tog" onclick="setTajweed(!QuranData.tajweedOn())" aria-pressed="true" title="Tajweed colours">Tajweed</button>
+      <button class="rd-tool" onclick="shareCurrent()" title="Share this recitation" aria-label="Share"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4"/><path d="m15.4 6.5-6.8 4"/></svg></button>
     </div>
   </div>
   <div class="rd-controls m-only">
@@ -1074,6 +1076,9 @@
     </div>
 
     <div class="p-right" id="p-right-desktop">
+      <button class="ctrl" title="Share this recitation" onclick="shareCurrent()" aria-label="Share">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4"/><path d="m15.4 6.5-6.8 4"/></svg>
+      </button>
       <button class="ctrl ctrl-read" title="Read along (Arabic + translation)" onclick="openReader()" aria-label="Read along">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5C5 4.5 8.5 4.8 12 7c3.5-2.2 7-2.5 10-1.5V19c-3-1-6.5-.7-10 1.5C8.5 18.3 5 18 2 19z"/><path d="M12 7v13.5"/></svg>
       </button>
@@ -2521,6 +2526,31 @@ window.fmt = function(s) {
 window.esc = function(s) {
   return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 };
+/* ── Share a track ───────────────────────────────────────────────
+   Phones get the system share sheet; elsewhere the link is copied. */
+window.shareTrack = function(trackId) {
+  if (!trackId) { showToast('Play something first', 'err'); return; }
+  fetch('/api/track/' + trackId + '/share').then(function(r) {
+    if (!r.ok) throw new Error(r.status);
+    return r.json();
+  }).then(function(d) {
+    var text = d.name + (d.artist ? ' — ' + d.artist : '');
+    if (navigator.share && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+      navigator.share({ title: text, text: text, url: d.url }).catch(function() {});
+      return;
+    }
+    function copied() { showToast('Link copied: ' + d.url); }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(d.url).then(copied, function() { window.prompt('Copy this link', d.url); });
+    } else {
+      window.prompt('Copy this link', d.url);
+    }
+  }).catch(function() { showToast('Could not make a share link', 'err'); });
+};
+window.shareCurrent = function() {
+  shareTrack(window.currentTrack && window.currentTrack.id);
+};
+
 window.showToast = function(msg, type) {
   var t = document.createElement('div');
   t.className = 'toast' + (type ? ' ' + type : '');
@@ -2600,6 +2630,28 @@ refreshOfflineBadge();
 /* Active sidebar: treat '/' same as '/library' */
 _updateSidebarActive(location.pathname);
 initMarquees();
+if (window.SHARED && !window.SHARED.video) (function(t) {
+  window.queue = [{ id: t.id, name: t.name, artist: t.artist, audioUrl: t.audio, thumbUrl: t.thumb }];
+  window.qIdx = 0;
+  document.getElementById('p-title').textContent = t.name;
+  document.getElementById('p-artist').textContent = t.artist || '—';
+  var th = document.getElementById('p-thumb'); th.src = t.thumb; th.style.display = '';
+  var card = document.createElement('div');
+  card.className = 'shared-card';
+  card.innerHTML = '<img alt="" width="56" height="56"><div class="sc-meta"><span class="sc-k">Shared with you</span>' +
+    '<strong></strong><span class="sc-a"></span></div><button class="sc-play">' +
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>Play</button>' +
+    '<button class="sc-x" aria-label="Close">&times;</button>';
+  card.querySelector('img').src = t.thumb;
+  card.querySelector('img').onerror = function() { this.src = '/static/img/placeholder.png'; };
+  card.querySelector('strong').textContent = t.name;
+  card.querySelector('.sc-a').textContent = t.artist || '';
+  card.querySelector('.sc-play').onclick = function() { playTrack(t.id, t.name, t.artist, t.audio, t.thumb); card.remove(); };
+  card.querySelector('.sc-x').onclick = function() { card.remove(); };
+  var content = document.getElementById('content');
+  (content || document.body).insertBefore(card, content ? content.firstChild : null);
+  if (history.replaceState) history.replaceState(null, '', '/');
+})(window.SHARED);
 {% if _active_url %}
 /* Opened /offline, /playlist/… etc. directly: load that page into the shell */
 loadPage({{ _active_url|tojson }}, true);

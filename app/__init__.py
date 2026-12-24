@@ -110,6 +110,13 @@ def create_app() -> Flask:
                     conn.execute(text("ALTER TABLE track ADD COLUMN timings_source VARCHAR(20)"))
                 if "word_timings" not in cols:
                     conn.execute(text("ALTER TABLE track ADD COLUMN word_timings TEXT"))
+                if "share_id" not in cols:
+                    conn.execute(text("ALTER TABLE track ADD COLUMN share_id VARCHAR(5)"))
+                conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_track_share_id ON track (share_id)"))
+            from app.models.track import assign_share_ids
+            n = assign_share_ids()
+            if n:
+                print(f"Gave {n} tracks a share id")
         except Exception as e:
             print("Schema check skipped:", e)
 

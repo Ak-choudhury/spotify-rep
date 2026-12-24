@@ -127,6 +127,8 @@ class MusicService:
                     print(f"Removed deleted track: {track.name}")
 
             db.session.commit()
+            from app.models.track import assign_share_ids
+            assign_share_ids()
             print("Music scan complete.")
 
         except Exception as e:
