@@ -103,6 +103,19 @@ def read_source(path):
     return None
 
 
+def read_artist(path):
+    try:
+        from mutagen import File
+        f = File(path, easy=True)
+        if f is not None and f.tags is not None:
+            v = f.tags.get("artist") or f.tags.get("albumartist")
+            if v:
+                return str(v[0]).strip()
+    except Exception:
+        pass
+    return ""
+
+
 def duration_of(path):
     try:
         from mutagen import File
@@ -218,9 +231,12 @@ class Library:
                 seen.add(p)
                 e = self.idx.get(p)
                 if e and e["size"] == st.st_size and e["mtime"] == int(st.st_mtime):
+                    if "artist" not in e:          # index from an older version
+                        e["artist"] = read_artist(p)
+                        self.dirty += 1
                     continue
                 self.idx[p] = {"kind": kind, "size": st.st_size, "mtime": int(st.st_mtime),
-                               "dur": duration_of(p), "src": read_source(p)}
+                               "dur": duration_of(p), "src": read_source(p), "artist": read_artist(p)}
                 self.dirty += 1
                 if self.dirty % 200 == 0:
                     log(f"  indexed {self.dirty} files…")
@@ -332,6 +348,129 @@ def place(src, dst):
     os.replace(tmp, dst)
 
 
+# ── Is the reciter on camera? ─────────────────────────────────────────────────
+# Samples frames through a video and looks for a clearly visible person (face
+# detector). Slideshows of calligraphy, Mushaf pages, nature footage and text
+# have no faces, so they're left out.
+
+FACE_MODEL = os.environ.get("FACE_MODEL", "/app/face_detection_yunet.onnx")
+CAMERA_FRAMES = 6          # frames checked per video
+CAMERA_MIN_HITS = 2        # frames that must show a person
+_detector = {}
+
+
+def _faces(img_path):
+    import cv2
+    img = cv2.imread(img_path)
+    if img is None:
+        return 0
+    h, w = img.shape[:2]
+    if w > 640:
+        img = cv2.resize(img, (640, int(h * 640 / w)))
+        h, w = img.shape[:2]
+    det = _detector.get("d")
+    if det is None:
+        det = _detector["d"] = cv2.FaceDetectorYN.create(FACE_MODEL, "", (w, h), 0.75, 0.3, 50)
+    det.setInputSize((w, h))
+    _, faces = det.detect(img)
+    if faces is None:
+        return 0
+    # a face big enough to be the person on screen (not a tiny figure in a crowd)
+    return sum(1 for f in faces if f[2] * f[3] >= 0.004 * w * h)
+
+
+def _grab(src, t, out, headers=None):
+    cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.1f}"]
+    if headers:
+        cmd += ["-headers", "".join(f"{k}: {v}\r\n" for k, v in headers.items())]
+    cmd += ["-i", src, "-frames:v", "1", "-vf", "scale=640:-2", out]
+    try:
+        return subprocess.run(cmd, capture_output=True, timeout=60).returncode == 0 and os.path.exists(out)
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def on_camera(src, duration, headers=None):
+    """(True/False/None, frames with a person). None = couldn't read the video."""
+    if not duration or duration <= 0:
+        duration = 60
+    hits = grabbed = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        for i in range(CAMERA_FRAMES):
+            t = duration * (0.08 + 0.84 * i / max(1, CAMERA_FRAMES - 1))
+            out = os.path.join(tmp, f"f{i}.jpg")
+            if not _grab(src, t, out, headers):
+                continue
+            grabbed += 1
+            if _faces(out):
+                hits += 1
+            if hits >= CAMERA_MIN_HITS:
+                return True, hits
+            if grabbed - hits > CAMERA_FRAMES - CAMERA_MIN_HITS:
+                return False, hits
+    if grabbed < 3:
+        return None, hits
+    return hits >= CAMERA_MIN_HITS, hits
+
+
+def yt_on_camera(vid, args):
+    """Check a YouTube video before downloading it, from a few frames of a low-quality stream."""
+    import yt_dlp
+    opts = {"quiet": True, "no_warnings": True, "skip_download": True}
+    if args.cookies:
+        opts["cookiefile"] = args.cookies
+    try:
+        with yt_dlp.YoutubeDL(opts) as y:
+            info = y.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
+    except Exception:
+        return None, 0
+    fmts = [f for f in info.get("formats") or []
+            if f.get("vcodec") not in (None, "none") and f.get("protocol") in ("https", "http")
+            and (f.get("height") or 0) >= 240]
+    if not fmts:
+        return None, 0
+    f = sorted(fmts, key=lambda f: abs((f.get("height") or 0) - 360))[0]
+    ok, hits = on_camera(f["url"], info.get("duration"), f.get("http_headers"))
+    if ok is None:     # couldn't read frames: fall back to the thumbnail
+        thumb = info.get("thumbnail")
+        if thumb:
+            with tempfile.TemporaryDirectory() as tmp:
+                p = os.path.join(tmp, "t.jpg")
+                if _grab(thumb, 0, p):
+                    return bool(_faces(p)), 0
+    return ok, hits
+
+
+def check_videos(lib, args):
+    """Move videos with nobody on camera into videos/_no_reciter (nothing is deleted)."""
+    aside = os.path.join(VIDEOS, "_no_reciter")
+    vids = [(p, e) for p, e in lib.idx.items() if e["kind"] == "video"
+            and (args.check_videos == "all" or str(e.get("src") or "").startswith("yt:"))]
+    log(f"== Checking {len(vids)} videos for the reciter on camera")
+    moved = kept = unsure = 0
+    for i, (p, e) in enumerate(sorted(vids), 1):
+        if not os.path.exists(p):
+            continue
+        ok, hits = on_camera(p, e.get("dur") or duration_of(p))
+        name = os.path.basename(p)
+        if ok is False:
+            if args.dry_run:
+                log(f"[{i}] would set aside (no one on camera): {name}")
+            else:
+                os.makedirs(aside, exist_ok=True)
+                shutil.move(p, os.path.join(aside, name))
+                del lib.idx[p]
+                lib.save()
+                log(f"[{i}] set aside (no one on camera): {name}")
+            moved += 1
+        elif ok is None:
+            unsure += 1
+            log(f"[{i}] couldn't read, left in place: {name}")
+        else:
+            kept += 1
+    log(f"Videos: {kept} with the reciter on camera, {moved} set aside in videos/_no_reciter, {unsure} unreadable")
+
+
 # ── YouTube ───────────────────────────────────────────────────────────────────
 
 def youtube(urls, artist, lib, done, args):
@@ -370,6 +509,16 @@ def youtube(urls, artist, lib, done, args):
                 done[src] = {"ok": True, "title": title, "video": have_video, "audio": have_audio}
                 save_json(os.path.join(STATE, "fetched.json"), done)
                 continue
+            if want_video and args.on_camera:
+                seen = done.get(src, {}).get("camera")
+                ok, hits = (seen, 0) if seen is not None else yt_on_camera(vid, args)
+                if not ok:
+                    why = "nobody on camera" if ok is False else "couldn't check the picture"
+                    log(f"[{i}] skip ({why}): {title}")
+                    done[src] = {"ok": ok is False, "skipped": why, "camera": ok, "title": title}
+                    save_json(os.path.join(STATE, "fetched.json"), done)
+                    continue
+                done.setdefault(src, {})["camera"] = True
             if args.dry_run:
                 log(f"[{i}] would fetch: {title}")
                 continue
@@ -685,6 +834,30 @@ def yt_reciter(name, variants, searches, args):
     return [f"https://www.youtube.com/watch?v={c['id']}" for c in picked[:args.max_clips]]
 
 
+def library_reciters(lib, args):
+    """Reciters in the library with at least --min-tracks recordings."""
+    count = {}
+    for e in lib.idx.values():
+        a = (e.get("artist") or "").strip()
+        if a and a.lower() not in ("unknown", "various", "various artists"):
+            count[a] = count.get(a, 0) + 1
+    return sorted((a for a, n in count.items() if n >= args.min_tracks), key=lambda a: -count[a])
+
+
+def reciter_videos(lib, done, args):
+    names = library_reciters(lib, args)
+    log(f"== Looking for on-camera videos of {len(names)} reciters")
+    for name in names:
+        plain = re.sub(r"\b(Sheikh|Shaykh|Shaikh|Imam|Qari|al-Qari|الشيخ|القارئ)\b\.?", "", name).strip(" -")
+        variants = [v for v in {name, plain} if v]
+        searches = [f"{plain} تلاوة", f"{plain} quran recitation", f"{plain} سورة", f"{plain} تلاوة مرئية"]
+        clips = yt_reciter(name, variants, searches, args)
+        if clips and not args.dry_run:
+            youtube(clips, name, lib, done, args)
+        elif clips:
+            youtube(clips, name, lib, done, args)   # dry run still checks who is on camera
+
+
 def mp3quran(moshaf_id, artist, lib, done, args):
     moshaf = reciter = None
     for r in http_json(API)["reciters"]:
@@ -725,6 +898,15 @@ def main():
     ap.add_argument("--search", action="append", default=[], help="YouTube search to run (repeatable)")
     ap.add_argument("--search-depth", type=int, default=60, help="results per search (default 60)")
     ap.add_argument("--max-clips", type=int, default=300, help="most clips to take per reciter")
+    ap.add_argument("--on-camera", action="store_true",
+                    help="only keep YouTube videos where a person (the reciter) is visible on camera")
+    ap.add_argument("--check-videos", nargs="?", const="added", choices=["added", "all"],
+                    help="move videos with nobody on camera to videos/_no_reciter "
+                         "(default: only videos this tool added; 'all' for every video)")
+    ap.add_argument("--library-reciters", action="store_true",
+                    help="find on-camera videos for every reciter already in the library")
+    ap.add_argument("--min-tracks", type=int, default=3,
+                    help="with --library-reciters: only reciters with at least this many tracks")
     ap.add_argument("--audio-only", action="store_true", help="YouTube: don't keep the mp4")
     ap.add_argument("--video-only", action="store_true", help="YouTube: don't make an mp3")
     ap.add_argument("--max-height", type=int, default=1080, help="video quality cap (default 1080)")
@@ -743,7 +925,10 @@ def main():
     if args.find_youtube:
         find_youtube(args.find_youtube, args)
         return
-    if not (args.links or args.mp3quran or args.archive or args.urls or args.yt_reciter):
+    if args.library_reciters:
+        args.on_camera = True
+    if not (args.links or args.mp3quran or args.archive or args.urls or args.yt_reciter
+            or args.check_videos or args.library_reciters):
         ap.print_help()
         return
     if not os.path.isdir(LIB):
@@ -761,6 +946,10 @@ def main():
     log("Indexing the library (first run reads every file's tags; later runs are quick)…")
     lib.refresh()
 
+    if args.check_videos:
+        check_videos(lib, args)
+    if args.library_reciters:
+        reciter_videos(lib, done, args)
     if args.yt_reciter:
         variants = args.match or [args.yt_reciter]
         searches = args.search or variants
