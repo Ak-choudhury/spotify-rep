@@ -433,33 +433,49 @@ def yt_on_camera(vid, args):
 
 
 def check_videos(lib, args):
-    """Move still-image / slideshow videos into videos/_slideshows (nothing is deleted)."""
+    """Find still-image / slideshow videos; delete them after you confirm (--remove),
+    otherwise move them to videos/_slideshows."""
     aside = os.path.join(VIDEOS, "_slideshows")
     vids = [(p, e) for p, e in lib.idx.items() if e["kind"] == "video"
             and (args.check_videos == "all" or str(e.get("src") or "").startswith("yt:"))]
-    log(f"== Checking {len(vids)} videos for real footage (not slideshows)")
-    moved = kept = unsure = 0
+    log(f"== Checking {len(vids)} videos for real footage (not still images or slideshows)")
+    still, kept, unsure = [], 0, 0
     for i, (p, e) in enumerate(sorted(vids), 1):
         if not os.path.exists(p):
             continue
-        ok, hits = on_camera(p, e.get("dur") or duration_of(p))
-        name = os.path.basename(p)
+        ok, _ = on_camera(p, e.get("dur") or duration_of(p))
         if ok is False:
-            if args.dry_run:
-                log(f"[{i}] would set aside (still image / slideshow): {name}")
-            else:
-                os.makedirs(aside, exist_ok=True)
-                shutil.move(p, os.path.join(aside, name))
-                del lib.idx[p]
-                lib.save()
-                log(f"[{i}] set aside (still image / slideshow): {name}")
-            moved += 1
+            still.append(p)
+            log(f"[{i}/{len(vids)}] still image / slideshow: {os.path.basename(p)}")
         elif ok is None:
             unsure += 1
-            log(f"[{i}] couldn't read, left in place: {name}")
+            log(f"[{i}/{len(vids)}] couldn't read, left alone: {os.path.basename(p)}")
         else:
             kept += 1
-    log(f"Videos: {kept} real footage, {moved} set aside in videos/_slideshows, {unsure} unreadable")
+    log(f"Videos: {kept} real footage, {len(still)} still image / slideshow, {unsure} unreadable")
+    if not still or args.dry_run:
+        return
+    delete = False
+    if args.remove:
+        if args.yes:
+            delete = True
+        elif sys.stdin.isatty():
+            ans = input(f"\nDelete these {len(still)} videos permanently? Their mp3s stay. "
+                        f"Type 'delete' to confirm, anything else moves them to videos/_slideshows: ")
+            delete = ans.strip().lower() == "delete"
+    for p in still:
+        try:
+            if delete:
+                os.remove(p)
+            else:
+                os.makedirs(aside, exist_ok=True)
+                shutil.move(p, os.path.join(aside, os.path.basename(p)))
+        except OSError as ex:
+            log(f"  couldn't {'delete' if delete else 'move'} {os.path.basename(p)}: {ex}")
+            continue
+        lib.idx.pop(p, None)
+    lib.save()
+    log(f"{'Deleted' if delete else 'Moved to videos/_slideshows:'} {len(still)} still-image videos")
 
 
 # ── YouTube ───────────────────────────────────────────────────────────────────
@@ -786,7 +802,10 @@ def yt_reciter(name, variants, searches, args):
             return
         key = clip_key(title)
         if not key:
-            return
+            if not getattr(args, "on_camera", False):
+                return
+            key = (("prayer",), vid)        # e.g. "Taraweeh night 5": keep, each one counts
+        
         found.append({"id": vid, "title": title, "channel": chan, "dur": dur, "key": key})
         if names_match(chan, variants) and e.get("channel_url"):
             channels[e["channel_url"]] = chan
@@ -818,10 +837,10 @@ def yt_reciter(name, variants, searches, args):
             continue
         keys.add(c["key"])
         picked.append(c)
-    surahs = sorted({n for c in picked for n in c["key"][0]})
+    surahs = sorted({n for c in picked for n in c["key"][0] if isinstance(n, int)})
     log(f"== {name}: {len(found)} matching clips, {len(picked)} different passages covering {len(surahs)} surahs")
     for c in picked:
-        log(f"   {','.join(map(str, c['key'][0])):>9} {c['key'][1]:>8}  {c['title'][:80]}")
+        log(f"   {','.join(map(str, c['key'][0])):>9} {str(c['key'][1])[:8]:>8}  {c['title'][:80]}")
     return [f"https://www.youtube.com/watch?v={c['id']}" for c in picked[:args.max_clips]]
 
 
@@ -841,7 +860,9 @@ def reciter_videos(lib, done, args):
     for name in names:
         plain = re.sub(r"\b(Sheikh|Shaykh|Shaikh|Imam|Qari|al-Qari|الشيخ|القارئ)\b\.?", "", name).strip(" -")
         variants = [v for v in {name, plain} if v]
-        searches = [f"{plain} تلاوة", f"{plain} quran recitation", f"{plain} سورة", f"{plain} تلاوة مرئية"]
+        searches = [f"{plain} صلاة التراويح", f"{plain} صلاة القيام", f"{plain} تهجد",
+                    f"{plain} صلاة الفجر", f"{plain} تلاوة مرئية", f"{plain} taraweeh",
+                    f"{plain} leading prayer", f"{plain} quran recitation video"]
         clips = yt_reciter(name, variants, searches, args)
         if clips and not args.dry_run:
             youtube(clips, name, lib, done, args)
@@ -894,6 +915,9 @@ def main():
     ap.add_argument("--check-videos", nargs="?", const="added", choices=["added", "all"],
                     help="move still-image / slideshow videos to videos/_slideshows "
                          "(default: only videos this tool added; 'all' for every video)")
+    ap.add_argument("--remove", action="store_true",
+                    help="with --check-videos: delete still-image videos (asks first) instead of moving them")
+    ap.add_argument("--yes", action="store_true", help="with --remove: don't ask")
     ap.add_argument("--library-reciters", action="store_true",
                     help="find on-camera videos for every reciter already in the library")
     ap.add_argument("--min-tracks", type=int, default=3,

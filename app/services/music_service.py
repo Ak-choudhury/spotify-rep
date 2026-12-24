@@ -153,7 +153,10 @@ class MusicService:
             has_files = os.path.isdir(Config.music_path) and any(
                 os.path.splitext(f)[1].lower() in AUDIO_EXTS for f in os.listdir(Config.music_path))
             force = os.getenv("ALLOW_MASS_REMOVE") == "1"
-            if gone and not force and (not has_files or (len(gone) > 20 and len(gone) > len(tracks) / 5)):
+            audio = [t for t in tracks if t.media_type != "video"]
+            gone_audio = [t for t in gone if t.media_type != "video"]
+            # deleted videos are fine to remove as long as the share itself is there
+            if gone and not force and (not has_files or (len(gone_audio) > 20 and len(gone_audio) > len(audio) / 5)):
                 print(f"Music scan: {len(gone)} of {len(tracks)} tracks missing - is the music share "
                       f"mounted? Not removing anything.")
             else:
