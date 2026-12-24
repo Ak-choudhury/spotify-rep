@@ -17,8 +17,15 @@ os.makedirs(thumb_dir, exist_ok=True)
 
 app = create_app()
 
-with app.app_context():
-    MusicService.scan_music_library()
+def _startup_scan():
+    with app.app_context():
+        MusicService.scan_music_library()
+
+
+# Scan for new files in the background so the site answers straight away
+# (a scan after adding many recitations can take several minutes).
+import threading
+threading.Thread(target=_startup_scan, name="startup-scan", daemon=True).start()
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.getenv("PORT", "5000")))

@@ -58,6 +58,15 @@ def extract_video_thumbnail(video_path, thumb_dir):
     return None
 
 
+def _yield():
+    """Give other greenlets a turn (no-op when not running under gevent)."""
+    try:
+        import gevent
+        gevent.sleep(0)
+    except Exception:
+        pass
+
+
 class MusicService:
     """
     Handles music and video scanning and database population.
@@ -71,6 +80,18 @@ class MusicService:
             fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
+
+        added = 0
+
+        def added_one():
+            # Save every 25 new files so the database is never locked for long, and
+            # let other requests run between files (gevent) so the site stays responsive.
+            nonlocal added
+            added += 1
+            if added % 25 == 0:
+                db.session.commit()
+                print(f"Music scan: {added} new files so far")
+            _yield()
 
         try:
             db.create_all()
@@ -93,6 +114,7 @@ class MusicService:
                         thumbnail_path = thumbnail,
                         media_type = 'audio'
                     ))
+                    added_one()
             else:
                 print("Music folder not found:", Config.music_path)
 
@@ -115,13 +137,26 @@ class MusicService:
                         thumbnail_path = thumb,
                         media_type = 'video'
                     ))
+                    added_one()
             else:
                 print("Video folder not found (will create):", video_path)
                 os.makedirs(video_path, exist_ok=True)
 
+            db.session.commit()
+
             # ── Remove deleted tracks ────────────────────────────────
-            for track in Track.query.all():
-                if not os.path.exists(track.file_path):
+            # Safety: if the music share isn't mounted the folder looks empty and every
+            # track (and every playlist entry) would be deleted. Only remove tracks when
+            # the folder has files and less than a fifth of the library has gone.
+            tracks = Track.query.all()
+            gone = [t for t in tracks if not os.path.exists(t.file_path)]
+            has_files = os.path.isdir(Config.music_path) and any(
+                os.path.splitext(f)[1].lower() in AUDIO_EXTS for f in os.listdir(Config.music_path))
+            if gone and (not has_files or (len(gone) > 20 and len(gone) > len(tracks) / 5)):
+                print(f"Music scan: {len(gone)} of {len(tracks)} tracks missing - is the music share "
+                      f"mounted? Not removing anything.")
+            else:
+                for track in gone:
                     PlaylistTrack.query.filter_by(track_id=track.id).delete()
                     db.session.delete(track)
                     print(f"Removed deleted track: {track.name}")
@@ -129,7 +164,7 @@ class MusicService:
             db.session.commit()
             from app.models.track import assign_share_ids
             assign_share_ids()
-            print("Music scan complete.")
+            print(f"Music scan complete ({added} new).")
 
         except Exception as e:
             db.session.rollback()

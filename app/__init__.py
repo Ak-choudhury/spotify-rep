@@ -24,6 +24,20 @@ def create_app() -> Flask:
     app.config.from_object(Config)
 
     db.init_app(app)
+
+    # SQLite: let pages read while a scan or the aligner is writing (WAL), and wait for
+    # a busy database instead of failing straight away.
+    from sqlalchemy import event
+    with app.app_context():
+        @event.listens_for(db.engine, "connect")
+        def _sqlite_pragmas(conn, _rec):
+            cur = conn.cursor()
+            try:
+                cur.execute("PRAGMA journal_mode=WAL")
+                cur.execute("PRAGMA synchronous=NORMAL")
+                cur.execute("PRAGMA busy_timeout=30000")
+            finally:
+                cur.close()
     login_manager.init_app(app)
     login_manager.login_view = "auth.login"
 
