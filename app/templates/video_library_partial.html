@@ -42,6 +42,7 @@
   <div class="vlib-box">
     <div class="vlib-box-hd">
       <span id="vlib-title"></span>
+      <button class="cast-btn" hidden onclick="castClick()" title="Play on TV" aria-label="Play on TV"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16.1A5 5 0 0 1 5.9 20"/><path d="M2 12.05A9 9 0 0 1 9.95 20"/><path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg></button>
       <button onclick="shareTrack((vlibVideos[vlibIdx] || {}).id)" title="Share this video" aria-label="Share"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4"/><path d="m15.4 6.5-6.8 4"/></svg></button>
       <button onclick="vlibClose()" title="Close (Esc)">✕</button>
     </div>
@@ -107,7 +108,9 @@ window.vlibPlay = function(idx) {
   document.getElementById('vlib-title').textContent = v.name + (v.artist ? ' — ' + v.artist : '');
   el.src = v.src;
   document.getElementById('vlib-modal').classList.add('on');
+  if (window.CAST && CAST.active) { if (window.castVideoHook) castVideoHook(idx); return; }
   el.play().catch(function() {});
+  if (window.castVideoHook) castVideoHook(idx);
 };
 
 window.vlibStep = function(d) {

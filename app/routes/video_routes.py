@@ -19,8 +19,8 @@ MIME_MAP = {
 
 @video_bp.route("/stream/video/<int:track_id>")
 def stream_video(track_id: int):
-    from app.routes.stream_routes import guest_can_play, guest_limit_response
-    if not guest_can_play(track_id):
+    from app.routes.stream_routes import may_play, guest_limit_response
+    if not may_play(track_id):
         return guest_limit_response()
     track = Track.query.get_or_404(track_id)
     if track.media_type != 'video':

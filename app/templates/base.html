@@ -774,7 +774,7 @@
     }
   </style>
   <!-- Design layer (overrides the inline styles above) -->
-  <link rel="stylesheet" href="/static/css/app.css?v=7">
+  <link rel="stylesheet" href="/static/css/app.css?v=8">
   <script src="/static/js/quran.js?v=4" defer></script>
   <script src="/static/js/reader.js?v=4" defer></script>
   <script>
@@ -975,6 +975,7 @@
       <button class="rd-tool" onclick="Reader.fontStep(-1)" aria-label="Smaller text">A−</button>
       <button class="rd-tool" onclick="Reader.fontStep(1)" aria-label="Larger text">A+</button>
       <button class="rd-tool tj-tog" onclick="setTajweed(!QuranData.tajweedOn())" aria-pressed="true" title="Tajweed colours">Tajweed</button>
+      <button class="rd-tool cast-btn" hidden onclick="castClick()" title="Play on TV or speaker" aria-label="Play on TV or speaker"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16.1A5 5 0 0 1 5.9 20"/><path d="M2 12.05A9 9 0 0 1 9.95 20"/><path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg></button>
       <button class="rd-tool" onclick="shareCurrent()" title="Share this recitation" aria-label="Share"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4"/><path d="m15.4 6.5-6.8 4"/></svg></button>
     </div>
   </div>
@@ -1076,6 +1077,9 @@
     </div>
 
     <div class="p-right" id="p-right-desktop">
+      <button class="ctrl cast-btn" hidden title="Play on TV or speaker" onclick="castClick()" aria-label="Play on TV or speaker">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16.1A5 5 0 0 1 5.9 20"/><path d="M2 12.05A9 9 0 0 1 9.95 20"/><path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg>
+      </button>
       <button class="ctrl" title="Share this recitation" onclick="shareCurrent()" aria-label="Share">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4"/><path d="m15.4 6.5-6.8 4"/></svg>
       </button>
@@ -2657,5 +2661,6 @@ if (window.SHARED && !window.SHARED.video) (function(t) {
 loadPage({{ _active_url|tojson }}, true);
 {% endif %}
 </script>
+<script src="/static/js/cast.js?v=1"></script>
 </body>
 </html>
