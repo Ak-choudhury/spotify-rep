@@ -348,69 +348,68 @@ def place(src, dst):
     os.replace(tmp, dst)
 
 
-# ── Is the reciter on camera? ─────────────────────────────────────────────────
-# Samples frames through a video and looks for a clearly visible person (face
-# detector). Slideshows of calligraphy, Mushaf pages, nature footage and text
-# have no faces, so they're left out.
+# ── Real footage, not a slideshow? ───────────────────────────────────────────
+# At several points through the video, compares frames a split second apart.
+# Filmed footage (the reciter, a mosque, anything recorded) always changes a little;
+# a still picture, blank page or slideshow doesn't, apart from the odd cut.
 
-FACE_MODEL = os.environ.get("FACE_MODEL", "/app/face_detection_yunet.onnx")
-CAMERA_FRAMES = 6          # frames checked per video
-CAMERA_MIN_HITS = 2        # frames that must show a person
-_detector = {}
-
-
-def _faces(img_path):
-    import cv2
-    img = cv2.imread(img_path)
-    if img is None:
-        return 0
-    h, w = img.shape[:2]
-    if w > 640:
-        img = cv2.resize(img, (640, int(h * 640 / w)))
-        h, w = img.shape[:2]
-    det = _detector.get("d")
-    if det is None:
-        det = _detector["d"] = cv2.FaceDetectorYN.create(FACE_MODEL, "", (w, h), 0.75, 0.3, 50)
-    det.setInputSize((w, h))
-    _, faces = det.detect(img)
-    if faces is None:
-        return 0
-    # a face big enough to be the person on screen (not a tiny figure in a crowd)
-    return sum(1 for f in faces if f[2] * f[3] >= 0.004 * w * h)
+CAMERA_POINTS = 6          # places checked per video
+CAMERA_MIN_MOVING = 3      # of those, how many must show movement
+MOVE_SHARE = 0.0025        # share of pixels that must change (0.25%: enough for a mouth moving)
 
 
-def _grab(src, t, out, headers=None):
+def _grab(src, t, out, headers=None, count=1, gap=0.4):
+    """Save `count` frames starting at t seconds, `gap` seconds apart (f0.png, f1.png, …)."""
     cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.1f}"]
     if headers:
         cmd += ["-headers", "".join(f"{k}: {v}\r\n" for k, v in headers.items())]
-    cmd += ["-i", src, "-frames:v", "1", "-vf", "scale=640:-2", out]
+    cmd += ["-i", src, "-t", f"{gap * count + 0.2:.1f}",
+            "-vf", f"fps={1 / gap:.3f},scale=320:-2,format=gray", "-frames:v", str(count), out]
     try:
-        return subprocess.run(cmd, capture_output=True, timeout=60).returncode == 0 and os.path.exists(out)
+        r = subprocess.run(cmd, capture_output=True, timeout=90)
     except subprocess.TimeoutExpired:
-        return False
+        return []
+    if r.returncode != 0:
+        return []
+    d = os.path.dirname(out)
+    stem = os.path.basename(out).split("%")[0]
+    return sorted(os.path.join(d, f) for f in os.listdir(d) if f.startswith(stem))
+
+
+def _moving(frames):
+    """Largest share of clearly changed pixels between consecutive frames."""
+    import cv2
+    imgs = [cv2.GaussianBlur(cv2.imread(f, cv2.IMREAD_GRAYSCALE), (3, 3), 0) for f in frames]
+    imgs = [i for i in imgs if i is not None]
+    best = 0.0
+    for a, b in zip(imgs, imgs[1:]):
+        if a.shape != b.shape:
+            continue
+        best = max(best, float((cv2.absdiff(a, b) > 12).mean()))
+    return best
 
 
 def on_camera(src, duration, headers=None):
-    """(True/False/None, frames with a person). None = couldn't read the video."""
+    """(True = real footage / False = still image or slideshow / None = couldn't read, places moving)."""
     if not duration or duration <= 0:
         duration = 60
-    hits = grabbed = 0
+    moving = checked = 0
     with tempfile.TemporaryDirectory() as tmp:
-        for i in range(CAMERA_FRAMES):
-            t = duration * (0.08 + 0.84 * i / max(1, CAMERA_FRAMES - 1))
-            out = os.path.join(tmp, f"f{i}.jpg")
-            if not _grab(src, t, out, headers):
+        for i in range(CAMERA_POINTS):
+            t = duration * (0.08 + 0.84 * i / max(1, CAMERA_POINTS - 1))
+            frames = _grab(src, t, os.path.join(tmp, f"p{i}_%02d.png"), headers, count=3)
+            if len(frames) < 2:
                 continue
-            grabbed += 1
-            if _faces(out):
-                hits += 1
-            if hits >= CAMERA_MIN_HITS:
-                return True, hits
-            if grabbed - hits > CAMERA_FRAMES - CAMERA_MIN_HITS:
-                return False, hits
-    if grabbed < 3:
-        return None, hits
-    return hits >= CAMERA_MIN_HITS, hits
+            checked += 1
+            if _moving(frames) >= MOVE_SHARE:
+                moving += 1
+            if moving >= CAMERA_MIN_MOVING:
+                return True, moving
+            if checked - moving > CAMERA_POINTS - CAMERA_MIN_MOVING:
+                return False, moving
+    if checked < 3:
+        return None, moving
+    return moving >= CAMERA_MIN_MOVING, moving
 
 
 def yt_on_camera(vid, args):
@@ -430,23 +429,15 @@ def yt_on_camera(vid, args):
     if not fmts:
         return None, 0
     f = sorted(fmts, key=lambda f: abs((f.get("height") or 0) - 360))[0]
-    ok, hits = on_camera(f["url"], info.get("duration"), f.get("http_headers"))
-    if ok is None:     # couldn't read frames: fall back to the thumbnail
-        thumb = info.get("thumbnail")
-        if thumb:
-            with tempfile.TemporaryDirectory() as tmp:
-                p = os.path.join(tmp, "t.jpg")
-                if _grab(thumb, 0, p):
-                    return bool(_faces(p)), 0
-    return ok, hits
+    return on_camera(f["url"], info.get("duration"), f.get("http_headers"))
 
 
 def check_videos(lib, args):
-    """Move videos with nobody on camera into videos/_no_reciter (nothing is deleted)."""
-    aside = os.path.join(VIDEOS, "_no_reciter")
+    """Move still-image / slideshow videos into videos/_slideshows (nothing is deleted)."""
+    aside = os.path.join(VIDEOS, "_slideshows")
     vids = [(p, e) for p, e in lib.idx.items() if e["kind"] == "video"
             and (args.check_videos == "all" or str(e.get("src") or "").startswith("yt:"))]
-    log(f"== Checking {len(vids)} videos for the reciter on camera")
+    log(f"== Checking {len(vids)} videos for real footage (not slideshows)")
     moved = kept = unsure = 0
     for i, (p, e) in enumerate(sorted(vids), 1):
         if not os.path.exists(p):
@@ -455,20 +446,20 @@ def check_videos(lib, args):
         name = os.path.basename(p)
         if ok is False:
             if args.dry_run:
-                log(f"[{i}] would set aside (no one on camera): {name}")
+                log(f"[{i}] would set aside (still image / slideshow): {name}")
             else:
                 os.makedirs(aside, exist_ok=True)
                 shutil.move(p, os.path.join(aside, name))
                 del lib.idx[p]
                 lib.save()
-                log(f"[{i}] set aside (no one on camera): {name}")
+                log(f"[{i}] set aside (still image / slideshow): {name}")
             moved += 1
         elif ok is None:
             unsure += 1
             log(f"[{i}] couldn't read, left in place: {name}")
         else:
             kept += 1
-    log(f"Videos: {kept} with the reciter on camera, {moved} set aside in videos/_no_reciter, {unsure} unreadable")
+    log(f"Videos: {kept} real footage, {moved} set aside in videos/_slideshows, {unsure} unreadable")
 
 
 # ── YouTube ───────────────────────────────────────────────────────────────────
@@ -513,7 +504,7 @@ def youtube(urls, artist, lib, done, args):
                 seen = done.get(src, {}).get("camera")
                 ok, hits = (seen, 0) if seen is not None else yt_on_camera(vid, args)
                 if not ok:
-                    why = "nobody on camera" if ok is False else "couldn't check the picture"
+                    why = "still image / slideshow" if ok is False else "couldn't check the picture"
                     log(f"[{i}] skip ({why}): {title}")
                     done[src] = {"ok": ok is False, "skipped": why, "camera": ok, "title": title}
                     save_json(os.path.join(STATE, "fetched.json"), done)
@@ -846,7 +837,7 @@ def library_reciters(lib, args):
 
 def reciter_videos(lib, done, args):
     names = library_reciters(lib, args)
-    log(f"== Looking for on-camera videos of {len(names)} reciters")
+    log(f"== Looking for real-footage videos of {len(names)} reciters")
     for name in names:
         plain = re.sub(r"\b(Sheikh|Shaykh|Shaikh|Imam|Qari|al-Qari|الشيخ|القارئ)\b\.?", "", name).strip(" -")
         variants = [v for v in {name, plain} if v]
@@ -855,7 +846,7 @@ def reciter_videos(lib, done, args):
         if clips and not args.dry_run:
             youtube(clips, name, lib, done, args)
         elif clips:
-            youtube(clips, name, lib, done, args)   # dry run still checks who is on camera
+            youtube(clips, name, lib, done, args)   # dry run still checks the footage
 
 
 def mp3quran(moshaf_id, artist, lib, done, args):
@@ -899,9 +890,9 @@ def main():
     ap.add_argument("--search-depth", type=int, default=60, help="results per search (default 60)")
     ap.add_argument("--max-clips", type=int, default=300, help="most clips to take per reciter")
     ap.add_argument("--on-camera", action="store_true",
-                    help="only keep YouTube videos where a person (the reciter) is visible on camera")
+                    help="only keep YouTube videos with real footage (no still images, blank pages or slideshows)")
     ap.add_argument("--check-videos", nargs="?", const="added", choices=["added", "all"],
-                    help="move videos with nobody on camera to videos/_no_reciter "
+                    help="move still-image / slideshow videos to videos/_slideshows "
                          "(default: only videos this tool added; 'all' for every video)")
     ap.add_argument("--library-reciters", action="store_true",
                     help="find on-camera videos for every reciter already in the library")
