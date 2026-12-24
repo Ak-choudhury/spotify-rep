@@ -578,6 +578,113 @@ def find_youtube(query, args):
               f"{(e.get('title') or '')[:70]}\n         https://www.youtube.com/watch?v={e.get('id')}")
 
 
+# ── YouTube: gather a reciter's separate clips ────────────────────────────────
+
+_AR_DIACRITICS = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
+
+
+def norm(text):
+    """Lower-case, Arabic letter forms unified, diacritics and punctuation removed."""
+    t = _AR_DIACRITICS.sub("", (text or "").lower())
+    t = (t.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ٱ", "ا")
+          .replace("ة", "ه").replace("ى", "ي").replace("ؤ", "و").replace("ئ", "ي"))
+    t = t.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+    t = re.sub(r"[^\w\s-]", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def names_match(text, variants):
+    """True if every word of any name variant appears in the text (al-/ال optional)."""
+    words = set()
+    for w in norm(text).split():
+        words.add(w)
+        for pre in ("ال", "al-", "al", "el-", "el"):
+            if w.startswith(pre) and len(w) > len(pre) + 2:
+                words.add(w[len(pre):])
+    for v in variants:
+        need = [w[2:] if w.startswith("ال") and len(w) > 4 else w for w in norm(v).replace("-", " ").split()]
+        need = [w for w in need if w not in ("al", "el", "sheikh", "shaykh", "الشيخ", "القارئ")]
+        if need and all(w in words or any(x.endswith(w) for x in words) for w in need):
+            return True
+    return False
+
+
+def clip_key(title):
+    """(surahs, ayah range) so different passages of the same surah are both kept."""
+    try:
+        sys.path.insert(0, "/app")
+        from quran_service import detect_surahs
+        surahs = tuple(detect_surahs(title))
+    except Exception:
+        surahs = ()
+    if not surahs:
+        return None
+    t = norm(title)
+    rng = re.search(r"(\d{1,3})\s*[-–—:]\s*(\d{1,3})", t)
+    return surahs, (rng.group(1) + "-" + rng.group(2)) if rng else ""
+
+
+def yt_reciter(name, variants, searches, args):
+    """Search YouTube for a reciter and return one clip per surah/passage, best first."""
+    import yt_dlp
+    opts = {"quiet": True, "no_warnings": True, "extract_flat": True, "ignoreerrors": True}
+    if args.cookies:
+        opts["cookiefile"] = args.cookies
+    seen, found, channels = set(), [], {}
+
+    def consider(e, channel_hint=None):
+        vid = e.get("id")
+        if not vid or vid in seen or len(vid) != 11:
+            return
+        seen.add(vid)
+        title = e.get("title") or ""
+        chan = e.get("channel") or e.get("uploader") or channel_hint or ""
+        dur = e.get("duration") or 0
+        if e.get("live_status") in ("is_live", "is_upcoming") or not (40 <= dur <= 3 * 3600):
+            return
+        if not names_match(f"{title} {chan}", variants):
+            return
+        key = clip_key(title)
+        if not key:
+            return
+        found.append({"id": vid, "title": title, "channel": chan, "dur": dur, "key": key})
+        if names_match(chan, variants) and e.get("channel_url"):
+            channels[e["channel_url"]] = chan
+
+    with yt_dlp.YoutubeDL(opts) as y:
+        for q in searches:
+            try:
+                res = y.extract_info(f"ytsearch{args.search_depth}:{q}", download=False) or {}
+            except Exception as ex:
+                log(f"  search failed ({q}): {str(ex)[:120]}")
+                continue
+            for e in res.get("entries") or []:
+                if e:
+                    consider(e)
+        # the reciter's own channel(s), if any turned up
+        for url, chan in list(channels.items())[:3]:
+            try:
+                res = y.extract_info(url.rstrip("/") + "/videos", download=False) or {}
+                log(f"  + channel {chan}")
+                for e in res.get("entries") or []:
+                    if e:
+                        consider(e, chan)
+            except Exception:
+                pass
+
+    picked, keys = [], set()
+    for c in found:                       # search order = relevance
+        if c["key"] in keys:
+            continue
+        keys.add(c["key"])
+        picked.append(c)
+    surahs = sorted({n for c in picked for n in c["key"][0]})
+    log(f"== {name}: {len(found)} matching clips, {len(picked)} different passages covering {len(surahs)} surahs")
+    for c in picked:
+        log(f"   {','.join(map(str, c['key'][0])):>9} {c['key'][1]:>8}  {c['title'][:80]}")
+    return [f"https://www.youtube.com/watch?v={c['id']}" for c in picked[:args.max_clips]]
+
+
 def mp3quran(moshaf_id, artist, lib, done, args):
     moshaf = reciter = None
     for r in http_json(API)["reciters"]:
@@ -610,6 +717,14 @@ def main():
     ap.add_argument("--urls", metavar="FILE", action="append", default=[],
                     help="text file with one audio link per line (put it in data/fetch/, use /state/NAME)")
     ap.add_argument("--find-youtube", metavar="QUERY", help="search YouTube and list videos (nothing is downloaded)")
+    ap.add_argument("--yt-reciter", metavar="NAME",
+                    help="gather this reciter's separate YouTube clips (one per surah/passage); "
+                         "use with --match and --search")
+    ap.add_argument("--match", action="append", default=[],
+                    help="spelling of the reciter's name that must appear in the title or channel (repeatable)")
+    ap.add_argument("--search", action="append", default=[], help="YouTube search to run (repeatable)")
+    ap.add_argument("--search-depth", type=int, default=60, help="results per search (default 60)")
+    ap.add_argument("--max-clips", type=int, default=300, help="most clips to take per reciter")
     ap.add_argument("--audio-only", action="store_true", help="YouTube: don't keep the mp4")
     ap.add_argument("--video-only", action="store_true", help="YouTube: don't make an mp3")
     ap.add_argument("--max-height", type=int, default=1080, help="video quality cap (default 1080)")
@@ -628,7 +743,7 @@ def main():
     if args.find_youtube:
         find_youtube(args.find_youtube, args)
         return
-    if not (args.links or args.mp3quran or args.archive or args.urls):
+    if not (args.links or args.mp3quran or args.archive or args.urls or args.yt_reciter):
         ap.print_help()
         return
     if not os.path.isdir(LIB):
@@ -646,6 +761,12 @@ def main():
     log("Indexing the library (first run reads every file's tags; later runs are quick)…")
     lib.refresh()
 
+    if args.yt_reciter:
+        variants = args.match or [args.yt_reciter]
+        searches = args.search or variants
+        clips = yt_reciter(args.yt_reciter, variants, searches, args)
+        if clips and not args.dry_run:
+            youtube(clips, args.artist or args.yt_reciter, lib, done, args)
     if args.links:
         youtube(args.links, args.artist, lib, done, args)
     for mid in args.mp3quran:

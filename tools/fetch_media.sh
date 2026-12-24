@@ -11,8 +11,11 @@ cd "$(dirname "$0")/.."
 LIBRARY=${LIBRARY:-/mnt/nas/quran}
 mkdir -p data/fetch
 docker build -q -t quran-fetch tools/fetch/ > /dev/null
-exec docker run --rm -it \
+TTY=""; [ -t 0 ] && TTY="-it"
+exec docker run --rm $TTY \
   -v "$LIBRARY:/music" \
   -v "$(pwd)/data/fetch:/state" \
   -v "$(pwd)/app/static/quran/meta.json:/meta.json:ro" \
+  -v "$(pwd)/app/services/quran_service.py:/app/quran_service.py:ro" \
+  -e QURAN_META=/meta.json \
   quran-fetch "$@"
