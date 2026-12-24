@@ -445,6 +445,11 @@ def check_videos(lib, args):
     for i, (p, e) in enumerate(sorted(vids), 1):
         if not os.path.exists(p):
             continue
+        name = os.path.splitext(os.path.basename(p))[0]
+        if not english_or_arabic(name):
+            still.append(p)
+            log(f"[{i}/{len(vids)}] not English/Arabic: {os.path.basename(p)}")
+            continue
         ok, _ = on_camera(p, e.get("dur") or duration_of(p))
         if ok is False:
             still.append(p)
@@ -454,7 +459,7 @@ def check_videos(lib, args):
             log(f"[{i}/{len(vids)}] couldn't read, left alone: {os.path.basename(p)}")
         else:
             kept += 1
-    log(f"Videos: {kept} real footage, {len(still)} still image / slideshow, {unsure} unreadable")
+    log(f"Videos: {kept} keep, {len(still)} still image / slideshow / other language, {unsure} unreadable")
     if not still or args.dry_run:
         return
     delete = False
@@ -462,7 +467,7 @@ def check_videos(lib, args):
         if args.yes:
             delete = True
         elif sys.stdin.isatty():
-            ans = input(f"\nDelete these {len(still)} videos permanently? Their mp3s stay. "
+            ans = input(f"\nDelete these {len(still)} videos permanently (listed above)? Their mp3s stay. "
                         f"Type 'delete' to confirm, anything else moves them to videos/_slideshows: ")
             delete = ans.strip().lower() == "delete"
     for p in still:
@@ -477,7 +482,7 @@ def check_videos(lib, args):
             continue
         lib.idx.pop(p, None)
     lib.save()
-    log(f"{'Deleted' if delete else 'Moved to videos/_slideshows:'} {len(still)} still-image videos")
+    log(f"{'Deleted' if delete else 'Moved to videos/_slideshows:'} {len(still)} videos")
 
 
 class YouTubeBlocked(Exception):
@@ -795,6 +800,20 @@ def names_match(text, variants):
     return False
 
 
+# English and Arabic only: no translation videos in other languages
+OTHER_LANG = re.compile(
+    r"\b(urdu|tarjuma|tarjumay|tarjumah|hindi|bangla|bengali|indonesia|indonesian|bahasa|malay|"
+    r"turkish|turkce|türkçe|french|francais|français|german|deutsch|spanish|español|persian|farsi|"
+    r"pashto|somali|swahili|hausa|russian|tamil|malayalam|kurdish translation)\b", re.I)
+OTHER_SCRIPT = re.compile(r"[\u0679\u0688\u0691\u06BA\u06C1\u06D2\u06D3\u067E\u0686\u0698\u06AF\u0900-\u0DFF]")
+NAMES_SOMEONE = re.compile(r"\b(sheikh|shaykh|shaikh|imam|qari|شيخ|الشيخ|القاري|القارئ|الامام)\b")
+
+
+def english_or_arabic(title):
+    """False for titles in (or translated into) another language, e.g. 'Urdu Tarjuma'."""
+    return not (OTHER_LANG.search(title or "") or OTHER_SCRIPT.search(title or ""))
+
+
 def clip_key(title):
     """(surahs, ayah range) so different passages of the same surah are both kept."""
     try:
@@ -828,8 +847,16 @@ def yt_reciter(name, variants, searches, args):
         dur = e.get("duration") or 0
         if e.get("live_status") in ("is_live", "is_upcoming") or not (40 <= dur <= 3 * 3600):
             return
-        if not names_match(f"{title} {chan}", variants):
+        if not english_or_arabic(title):
             return
+        in_title = names_match(title, variants)
+        if not in_title:
+            if not names_match(chan, variants):
+                return
+            # Only the channel carries the name: skip uploads that name another imam
+            # (a Haramain channel called after one sheikh posts everyone's prayers).
+            if NAMES_SOMEONE.search(norm(title)):
+                return
         key = clip_key(title)
         if not key:
             if not getattr(args, "on_camera", False):
