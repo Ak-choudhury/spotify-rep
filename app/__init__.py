@@ -177,7 +177,15 @@ def create_app() -> Flask:
         if request.path.startswith('/static'):
             return
         if current_user.is_authenticated:
-            current_user.last_seen = datetime.utcnow()
-            db.session.commit()
+            # at most every 5 minutes (it used to write on every request, even each
+            # thumbnail and audio chunk), and never let a busy database break a page
+            now = datetime.utcnow()
+            last = current_user.last_seen
+            if last is None or (now - last).total_seconds() > 300:
+                try:
+                    current_user.last_seen = now
+                    db.session.commit()
+                except Exception:
+                    db.session.rollback()
 
     return app
