@@ -6,3 +6,5 @@ APScheduler==3.10.4
 mutagen
 gevent
 mutagen
+cryptography>=43
+certifi

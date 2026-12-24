@@ -52,6 +52,8 @@ def create_app() -> Flask:
     app.register_blueprint(admin_bp)
     app.register_blueprint(site_bp)
     app.register_blueprint(quran_bp)
+    from app.routes.alexa_routes import alexa_bp
+    app.register_blueprint(alexa_bp)
 
     # ── Site identity for every template (name, description, legal) ──
     @app.context_processor

@@ -37,6 +37,9 @@ class Config:
         "English translation of the meanings."
     )
     SITE_URL         = os.getenv("SITE_URL", "https://quran.akdev.uk")
+    # Alexa skill (docs/ALEXA.md): off until the skill id is set
+    ALEXA_SKILL_ID   = os.getenv("ALEXA_SKILL_ID", "")
+    ALEXA_INVOCATION = os.getenv("ALEXA_INVOCATION", "quran recitations")
     OPERATOR_NAME    = os.getenv("OPERATOR_NAME", "Abul Kalam Choudhury")
     CONTACT_EMAIL    = os.getenv("CONTACT_EMAIL", "akdev.uk.projects@gmail.com")
     LEGAL_UPDATED    = "17 December 2026"

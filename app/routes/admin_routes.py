@@ -193,3 +193,16 @@ def delete_artist_image():
         row.image_path = None
         db.session.commit()
     return jsonify({"ok": True})
+
+
+@admin_bp.route("/admin/alexa-model.json")
+@login_required
+@admin_required
+def alexa_model():
+    """Interaction model to paste into the Alexa developer console (docs/ALEXA.md)."""
+    from flask import current_app, Response
+    import json as _json
+    from app.routes.alexa_routes import interaction_model
+    body = _json.dumps(interaction_model(current_app.config["ALEXA_INVOCATION"]), ensure_ascii=False, indent=2)
+    return Response(body, mimetype="application/json",
+                    headers={"Content-Disposition": "attachment; filename=alexa-interaction-model.json"})
