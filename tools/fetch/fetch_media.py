@@ -6,6 +6,7 @@ Sources
   YouTube videos / playlists   -> mp4 into <library>/videos, plus an mp3 into <library>
                                   unless that recording already exists as audio
   mp3quran.net full Qur'an     -> one mp3 per surah into <library>
+  archive.org items / URL lists -> the item's mp3s (e.g. 001.mp3 ... 114.mp3) into <library>
 
 Duplicates are found by what the recording sounds like, not by file name:
   1. every file this tool adds carries its source id in its tags (yt:<id>, mp3quran:<moshaf>:<surah>),
@@ -17,6 +18,9 @@ Run through tools/fetch_media.sh (Docker, no installs needed on the server), e.g
   bash tools/fetch_media.sh --artist "Mishary Alafasy" "https://www.youtube.com/playlist?list=..."
   bash tools/fetch_media.sh --find-mp3quran "alafasy"
   bash tools/fetch_media.sh --mp3quran 123
+  bash tools/fetch_media.sh --artist "Anas Al-Mayman" --archive alfirdwsiy1433_22_201812
+  bash tools/fetch_media.sh --artist "Name" --urls data/fetch/list.txt
+  bash tools/fetch_media.sh --find-youtube "سلمان المطيري"
 """
 import argparse
 import base64
@@ -28,6 +32,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 
 import numpy as np
@@ -71,7 +76,7 @@ def save_json(path, data):
 
 # ── tags ──────────────────────────────────────────────────────────────────────
 
-SRC_RE = re.compile(r"\b(yt:[\w-]{11}|mp3quran:\d+:\d+)\b")
+SRC_RE = re.compile(r"\b(yt:[\w-]{11}|mp3quran:\d+:\d+|ia:[\w.\-]+:[^\s]+|url:[0-9a-f]{12})")
 
 
 def read_source(path):
@@ -437,6 +442,101 @@ def find_mp3quran(query):
                 print(f"  moshaf {m['id']:>5}  {r['name']} — {m['name']} ({m['surah_total']} surahs)")
 
 
+def surah_of(filename):
+    """Surah number from names like 001.mp3, 002_xyz.mp3 or 'Surah 18'."""
+    stem = os.path.splitext(os.path.basename(filename))[0]
+    m = re.match(r"^(\d{1,3})(?!\d)", stem)
+    if m and 1 <= int(m.group(1)) <= 114:
+        return int(m.group(1))
+    return None
+
+
+def fetch_audio(src, url, who, album, label_name, lib, done, args):
+    """Download one audio file, skip it if the library already has that recording."""
+    names = surah_names()
+    n = surah_of(label_name)
+    label = f"{n:03d} {names.get(n, '')}".strip() if n else safe_name(os.path.splitext(os.path.basename(label_name))[0])
+    if (done.get(src, {}).get("ok") and not args.recheck) or lib.by_source(src, "audio"):
+        log(f"[{label}] already in library")
+        return
+    if args.dry_run:
+        log(f"[{label}] would fetch {url}")
+        return
+    with tempfile.TemporaryDirectory(dir=args.tmp) as tmp:
+        part = os.path.join(tmp, "s" + (os.path.splitext(url.split("?")[0])[1] or ".mp3"))
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=120) as r, open(part, "wb") as f:
+                shutil.copyfileobj(r, f, 1 << 20)
+        except Exception as e:
+            log(f"[{label}] FAILED download: {e}")
+            return
+        if not part.lower().endswith(".mp3"):
+            conv = os.path.join(tmp, "s.mp3")
+            try:
+                to_mp3(part, conv)
+            except RuntimeError as e:
+                log(f"[{label}] FAILED convert: {e}")
+                return
+            part = conv
+        fp = fingerprint(part)
+        same, s = lib.find_same(fp, duration_of(part), "audio")
+        if same:
+            log(f"[{label}] already there ({s:.0%} match): {os.path.basename(same)}")
+            done[src] = {"ok": True, "audio": same}
+        else:
+            title = (f"Surah {names[n]} ({n})" if n in names else f"Surah {n}") if n else label
+            dst = free_path(LIB, safe_name(f"{who} - {label}"), ".mp3", re.sub(r"\W", "", src)[-8:])
+            tag_mp3(part, title, who, album, src, track=n)
+            place(part, dst)
+            lib.add(dst, "audio", src, fp)
+            done[src] = {"ok": True, "audio": dst}
+            log(f"[{label}] + audio  {os.path.basename(dst)}")
+        save_json(os.path.join(STATE, "fetched.json"), done)
+    time.sleep(args.pause)
+
+
+def archive_item(item, artist, lib, done, args):
+    meta = http_json(f"https://archive.org/metadata/{item}")
+    files = meta.get("files") or []
+    if not files:
+        sys.exit(f"archive.org item {item} not found or empty")
+    md = meta.get("metadata", {})
+    who = artist or (md.get("creator") if isinstance(md.get("creator"), str) else None) or md.get("title") or item
+    # originals only (archive.org also lists its own re-encoded copies)
+    audio = [f for f in files if f.get("source") == "original"
+             and os.path.splitext(f["name"])[1].lower() in AUDIO_EXTS]
+    audio.sort(key=lambda f: (surah_of(f["name"]) or 999, f["name"]))
+    log(f"== {who} — archive.org/{item}: {len(audio)} audio files")
+    for f in audio:
+        url = f"https://archive.org/download/{item}/" + urllib.parse.quote(f["name"])
+        fetch_audio(f"ia:{item}:{f['name'].replace(' ', '_')}", url, who, md.get("title"), f["name"], lib, done, args)
+
+
+def url_list(path, artist, lib, done, args):
+    import hashlib
+    with open(path) as fh:
+        urls = [l.strip() for l in fh if l.strip().startswith(("http://", "https://"))]
+    who = artist or "Unknown"
+    log(f"== {who} — {len(urls)} links from {os.path.basename(path)}")
+    for url in urls:
+        src = "url:" + hashlib.sha1(url.encode()).hexdigest()[:12]
+        fetch_audio(src, url, who, None, urllib.parse.unquote(url.split("?")[0].rsplit("/", 1)[-1]), lib, done, args)
+
+
+def find_youtube(query, args):
+    import yt_dlp
+    opts = {"quiet": True, "no_warnings": True, "extract_flat": True}
+    if args.cookies:
+        opts["cookiefile"] = args.cookies
+    with yt_dlp.YoutubeDL(opts) as y:
+        res = y.extract_info(f"ytsearch25:{query}", download=False)
+    for e in res.get("entries") or []:
+        d = int(e.get("duration") or 0)
+        print(f"  {d // 60:>3}:{d % 60:02d}  {(e.get('channel') or e.get('uploader') or '?')[:28]:<28}  "
+              f"{(e.get('title') or '')[:70]}\n         https://www.youtube.com/watch?v={e.get('id')}")
+
+
 def mp3quran(moshaf_id, artist, lib, done, args):
     moshaf = reciter = None
     for r in http_json(API)["reciters"]:
@@ -451,50 +551,24 @@ def mp3quran(moshaf_id, artist, lib, done, args):
     log(f"== {who} — {moshaf['name']}: {len(surahs)} surahs")
 
     for n in surahs:
-        src = f"mp3quran:{moshaf['id']}:{n}"
-        label = f"{n:03d} {names.get(n, '')}".strip()
-        if (done.get(src, {}).get("ok") and not args.recheck) or lib.by_source(src, "audio"):
-            log(f"[{label}] already in library")
-            continue
-        if args.dry_run:
-            log(f"[{label}] would fetch")
-            continue
         url = f"{moshaf['server'].rstrip('/')}/{n:03d}.mp3"
-        with tempfile.TemporaryDirectory(dir=args.tmp) as tmp:
-            part = os.path.join(tmp, "s.mp3")
-            try:
-                req = urllib.request.Request(url, headers={"User-Agent": UA})
-                with urllib.request.urlopen(req, timeout=120) as r, open(part, "wb") as f:
-                    shutil.copyfileobj(r, f, 1 << 20)
-            except Exception as e:
-                log(f"[{label}] FAILED download: {e}")
-                continue
-            fp = fingerprint(part)
-            same, s = lib.find_same(fp, duration_of(part), "audio")
-            if same:
-                log(f"[{label}] already there ({s:.0%} match): {os.path.basename(same)}")
-                done[src] = {"ok": True, "audio": same}
-            else:
-                title = f"Surah {names[n]} ({n})" if n in names else f"Surah {n}"
-                dst = free_path(LIB, safe_name(f"{who} - {label}"), ".mp3", str(moshaf["id"]))
-                tag_mp3(part, title, who, moshaf["name"], src, track=n)
-                place(part, dst)
-                lib.add(dst, "audio", src, fp)
-                done[src] = {"ok": True, "audio": dst}
-                log(f"[{label}] + audio  {os.path.basename(dst)}")
-            save_json(os.path.join(STATE, "fetched.json"), done)
-        time.sleep(args.pause)
+        fetch_audio(f"mp3quran:{moshaf['id']}:{n}", url, who, moshaf["name"], f"{n:03d}.mp3", lib, done, args)
 
 
 # ── main ──────────────────────────────────────────────────────────────────────
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("urls", nargs="*", help="YouTube video or playlist links")
+    ap.add_argument("links", nargs="*", help="YouTube video or playlist links")
     ap.add_argument("--artist", help="reciter name to tag (default: channel name / mp3quran name)")
     ap.add_argument("--mp3quran", metavar="MOSHAF_ID", action="append", default=[],
                     help="download a full recitation from mp3quran.net (id from --find-mp3quran)")
     ap.add_argument("--find-mp3quran", metavar="NAME", help="list mp3quran recitations matching NAME")
+    ap.add_argument("--archive", metavar="ITEM", action="append", default=[],
+                    help="download the audio files of an archive.org item (the part after /details/)")
+    ap.add_argument("--urls", metavar="FILE", action="append", default=[],
+                    help="text file with one audio link per line (put it in data/fetch/, use /state/NAME)")
+    ap.add_argument("--find-youtube", metavar="QUERY", help="search YouTube and list videos (nothing is downloaded)")
     ap.add_argument("--audio-only", action="store_true", help="YouTube: don't keep the mp4")
     ap.add_argument("--video-only", action="store_true", help="YouTube: don't make an mp3")
     ap.add_argument("--max-height", type=int, default=1080, help="video quality cap (default 1080)")
@@ -508,7 +582,10 @@ def main():
     if args.find_mp3quran:
         find_mp3quran(args.find_mp3quran)
         return
-    if not args.urls and not args.mp3quran:
+    if args.find_youtube:
+        find_youtube(args.find_youtube, args)
+        return
+    if not (args.links or args.mp3quran or args.archive or args.urls):
         ap.print_help()
         return
     if not os.path.isdir(LIB):
@@ -526,10 +603,14 @@ def main():
     log("Indexing the library (first run reads every file's tags; later runs are quick)…")
     lib.refresh()
 
-    if args.urls:
-        youtube(args.urls, args.artist, lib, done, args)
+    if args.links:
+        youtube(args.links, args.artist, lib, done, args)
     for mid in args.mp3quran:
         mp3quran(mid, args.artist, lib, done, args)
+    for item in args.archive:
+        archive_item(item, args.artist, lib, done, args)
+    for f in args.urls:
+        url_list(f if os.path.exists(f) else os.path.join(STATE, os.path.basename(f)), args.artist, lib, done, args)
     lib.save()
     log("Finished. New tracks appear on the site after: docker restart quran-app")
 
