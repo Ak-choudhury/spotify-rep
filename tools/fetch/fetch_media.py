@@ -421,7 +421,9 @@ def yt_on_camera(vid, args):
     try:
         with yt_dlp.YoutubeDL(opts) as y:
             info = y.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
-    except Exception:
+    except Exception as e:
+        if _bot_check(e):
+            raise YouTubeBlocked() from None
         return None, 0
     fmts = [f for f in info.get("formats") or []
             if f.get("vcodec") not in (None, "none") and f.get("protocol") in ("https", "http")
@@ -478,6 +480,26 @@ def check_videos(lib, args):
     log(f"{'Deleted' if delete else 'Moved to videos/_slideshows:'} {len(still)} still-image videos")
 
 
+class YouTubeBlocked(Exception):
+    """YouTube wants a sign-in ("confirm you're not a bot")."""
+
+
+def _bot_check(e):
+    m = str(e).lower()
+    return "confirm you" in m and "not a bot" in m or "sign in to confirm" in m
+
+
+BLOCKED_HELP = """
+YouTube is blocking this server ("Sign in to confirm you're not a bot").
+Nothing is lost: run the same command again after giving it your YouTube cookies:
+  1. In Chrome on your PC, add the "Get cookies.txt LOCALLY" extension.
+  2. Open a private window, allow the extension there, sign in to youtube.com,
+     export cookies.txt, then close the private window.
+  3. Copy it to the server:  scp cookies.txt abul@192.168.1.44:~/sites/spotify-rep/spotify-rep/data/fetch/
+  4. Add  --cookies /state/cookies.txt  to the command.
+"""
+
+
 # ── YouTube ───────────────────────────────────────────────────────────────────
 
 def youtube(urls, artist, lib, done, args):
@@ -489,8 +511,14 @@ def youtube(urls, artist, lib, done, args):
         base_opts["cookiefile"] = args.cookies
 
     for url in urls:
-        with yt_dlp.YoutubeDL({**base_opts, "extract_flat": "in_playlist"}) as y:
-            info = y.extract_info(url, download=False)
+        try:
+            with yt_dlp.YoutubeDL({**base_opts, "extract_flat": "in_playlist"}) as y:
+                info = y.extract_info(url, download=False)
+        except Exception as e:
+            if _bot_check(e):
+                raise YouTubeBlocked() from None
+            log(f"  couldn't read {url}: {str(e)[:150]}")
+            continue
         entries = info.get("entries") or [info]
         album = info.get("title") if info.get("entries") else None
         log(f"== {album or info.get('title')}: {len(entries)} video(s)")
@@ -541,6 +569,8 @@ def youtube(urls, artist, lib, done, args):
                     with yt_dlp.YoutubeDL(opts) as y:
                         full = y.extract_info(f"https://www.youtube.com/watch?v={vid}", download=True)
                 except Exception as e:
+                    if _bot_check(e):
+                        raise YouTubeBlocked() from None
                     log(f"[{i}] FAILED download {title}: {str(e)[:200]}")
                     continue
                 title = full.get("title") or title
@@ -815,6 +845,8 @@ def yt_reciter(name, variants, searches, args):
             try:
                 res = y.extract_info(f"ytsearch{args.search_depth}:{q}", download=False) or {}
             except Exception as ex:
+                if _bot_check(ex):
+                    raise YouTubeBlocked() from None
                 log(f"  search failed ({q}): {str(ex)[:120]}")
                 continue
             for e in res.get("entries") or []:
@@ -961,6 +993,17 @@ def main():
     log("Indexing the library (first run reads every file's tags; later runs are quick)…")
     lib.refresh()
 
+    try:
+        _run(args, lib, done)
+    except YouTubeBlocked:
+        lib.save()
+        log(BLOCKED_HELP)
+        sys.exit(3)
+    lib.save()
+    log("Finished. New tracks appear on the site after: docker restart quran-app")
+
+
+def _run(args, lib, done):
     if args.check_videos:
         check_videos(lib, args)
     if args.library_reciters:
@@ -979,8 +1022,6 @@ def main():
         archive_item(item, args.artist, lib, done, args)
     for f in args.urls:
         url_list(f if os.path.exists(f) else os.path.join(STATE, os.path.basename(f)), args.artist, lib, done, args)
-    lib.save()
-    log("Finished. New tracks appear on the site after: docker restart quran-app")
 
 
 if __name__ == "__main__":
