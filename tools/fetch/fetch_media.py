@@ -291,10 +291,38 @@ def free_path(folder, base, ext, tag):
 def to_mp3(src, dst):
     tmp = dst + ".part.mp3"
     r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-vn", "-map", "0:a:0",
-                        "-c:a", "libmp3lame", "-q:a", "2", tmp], capture_output=True, text=True)
+                        "-c:a", "libmp3lame", "-q:a", "0", tmp], capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError(r.stderr.strip()[-300:])
     shutil.move(tmp, dst)
+
+
+def audio_quality(path):
+    """(kbps, sample rate) of the first audio stream, 0 when unknown."""
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
+                              "stream=bit_rate,sample_rate:format=bit_rate,duration", "-of", "json", path],
+                             capture_output=True, text=True, timeout=60)
+        j = json.loads(out.stdout)
+        st = (j.get("streams") or [{}])[0]
+        br = int(st.get("bit_rate") or 0)
+        if not br:   # some containers only report the overall rate
+            br = int(j.get("format", {}).get("bit_rate") or 0)
+            if path.lower().endswith((".mp4", ".mkv", ".webm")):
+                br = 0   # overall rate includes video, can't judge
+        return br // 1000, int(st.get("sample_rate") or 0)
+    except Exception:
+        return 0, 0
+
+
+def too_poor(path, args):
+    """Reason to reject a recording as too low quality for listening and ayah sync, or None."""
+    kbps, sr = audio_quality(path)
+    if kbps and kbps < args.min_kbps:
+        return f"{kbps} kbps"
+    if sr and sr < 22050:
+        return f"{sr // 1000} kHz sample rate"
+    return None
 
 
 def place(src, dst):
@@ -348,7 +376,7 @@ def youtube(urls, artist, lib, done, args):
 
             with tempfile.TemporaryDirectory(dir=args.tmp) as tmp:
                 fmt = ("bv*[ext=mp4][height<=%d]+ba[ext=m4a]/b[ext=mp4][height<=%d]/bv*[height<=%d]+ba/b"
-                       % (args.max_height, args.max_height, args.max_height)) if want_video else "ba[ext=m4a]/ba/b"
+                       % (args.max_height, args.max_height, args.max_height)) if want_video else "ba/b"
                 opts = {**base_opts, "format": fmt, "merge_output_format": "mp4",
                         "outtmpl": os.path.join(tmp, "media.%(ext)s"),
                         "writethumbnail": True,
@@ -366,6 +394,13 @@ def youtube(urls, artist, lib, done, args):
                 cover = os.path.join(tmp, "media.jpg")
                 if not media:
                     log(f"[{i}] FAILED: no file for {title}")
+                    continue
+                abr = full.get("abr") or 0
+                asr = full.get("asr") or 0
+                if (abr and abr < args.min_kbps) or (asr and asr < 22050):
+                    log(f"[{i}] skipped: low quality audio ({int(abr)} kbps, {int(asr)} Hz): {title}")
+                    done[src] = {"ok": True, "skipped": "low quality"}
+                    save_json(os.path.join(STATE, "fetched.json"), done)
                     continue
                 fp = fingerprint(media)
                 dur = float(full.get("duration") or duration_of(media))
@@ -471,6 +506,12 @@ def fetch_audio(src, url, who, album, label_name, lib, done, args):
         except Exception as e:
             log(f"[{label}] FAILED download: {e}")
             return
+        bad = too_poor(part, args)
+        if bad:
+            log(f"[{label}] skipped: low quality ({bad})")
+            done[src] = {"ok": True, "skipped": bad}
+            save_json(os.path.join(STATE, "fetched.json"), done)
+            return
         if not part.lower().endswith(".mp3"):
             conv = os.path.join(tmp, "s.mp3")
             try:
@@ -572,6 +613,8 @@ def main():
     ap.add_argument("--audio-only", action="store_true", help="YouTube: don't keep the mp4")
     ap.add_argument("--video-only", action="store_true", help="YouTube: don't make an mp3")
     ap.add_argument("--max-height", type=int, default=1080, help="video quality cap (default 1080)")
+    ap.add_argument("--min-kbps", type=int, default=96,
+                    help="skip recordings below this audio bitrate (default 96; poor audio also breaks ayah sync)")
     ap.add_argument("--dry-run", action="store_true", help="show what would be fetched")
     ap.add_argument("--recheck", action="store_true", help="look again at items marked done")
     ap.add_argument("--cookies", help="cookies.txt for YouTube if it asks you to sign in")
