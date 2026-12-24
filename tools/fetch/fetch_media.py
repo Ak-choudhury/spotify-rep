@@ -1,0 +1,538 @@
+#!/usr/bin/env python3
+"""
+Add recitations to the library without duplicates.
+
+Sources
+  YouTube videos / playlists   -> mp4 into <library>/videos, plus an mp3 into <library>
+                                  unless that recording already exists as audio
+  mp3quran.net full Qur'an     -> one mp3 per surah into <library>
+
+Duplicates are found by what the recording sounds like, not by file name:
+  1. every file this tool adds carries its source id in its tags (yt:<id>, mp3quran:<moshaf>:<surah>),
+     so renamed files are still recognised;
+  2. anything else is compared by audio fingerprint (Chromaprint), after a duration pre-filter,
+     so a recording you already had under another name isn't downloaded again.
+
+Run through tools/fetch_media.sh (Docker, no installs needed on the server), e.g.
+  bash tools/fetch_media.sh --artist "Mishary Alafasy" "https://www.youtube.com/playlist?list=..."
+  bash tools/fetch_media.sh --find-mp3quran "alafasy"
+  bash tools/fetch_media.sh --mp3quran 123
+"""
+import argparse
+import base64
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+import numpy as np
+
+LIB = os.environ.get("LIBRARY", "/music")
+VIDEOS = os.path.join(LIB, "videos")
+STATE = os.environ.get("STATE_DIR", "/state")
+META = os.environ.get("QURAN_META", "/meta.json")
+
+AUDIO_EXTS = {".mp3", ".m4a", ".aac", ".flac", ".wav", ".ogg"}      # same as the app
+VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}
+
+FP_SECONDS = 180          # fingerprint the first 3 minutes
+MATCH = 0.90              # share of matching fingerprint bits that means "same recording"
+MAX_SHIFT = 320           # ~40 s of offset allowed (intros, silence)
+FRAME = 0.1238            # seconds per Chromaprint value
+
+UA = "Mozilla/5.0 (X11; Linux x86_64) recitation-library-fetcher"
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+# ── state ─────────────────────────────────────────────────────────────────────
+
+def load_json(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def save_json(path, data):
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
+
+
+# ── tags ──────────────────────────────────────────────────────────────────────
+
+SRC_RE = re.compile(r"\b(yt:[\w-]{11}|mp3quran:\d+:\d+)\b")
+
+
+def read_source(path):
+    """Source id we stored in the file's comment tag, if any."""
+    try:
+        if path.lower().endswith(".mp3"):
+            from mutagen.id3 import ID3
+            for fr in ID3(path).getall("COMM"):
+                m = SRC_RE.search(" ".join(map(str, fr.text)))
+                if m:
+                    return m.group(1)
+        else:
+            from mutagen import File
+            f = File(path)
+            if f is not None and f.tags is not None:
+                for k in ("\xa9cmt", "comment", "COMMENT", "description"):
+                    v = f.tags.get(k)
+                    if v:
+                        m = SRC_RE.search(" ".join(map(str, v if isinstance(v, list) else [v])))
+                        if m:
+                            return m.group(1)
+    except Exception:
+        pass
+    return None
+
+
+def duration_of(path):
+    try:
+        from mutagen import File
+        f = File(path)
+        if f is not None and f.info and f.info.length:
+            return float(f.info.length)
+    except Exception:
+        pass
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                              "-of", "csv=p=0", path], capture_output=True, text=True, timeout=60)
+        return float(out.stdout.strip())
+    except Exception:
+        return 0.0
+
+
+def tag_mp3(path, title, artist, album, source, cover=None, track=None):
+    from mutagen.id3 import ID3, ID3NoHeaderError, TIT2, TPE1, TALB, COMM, APIC, TRCK
+    try:
+        t = ID3(path)
+    except ID3NoHeaderError:
+        t = ID3()
+    t.delall("COMM")
+    t.add(TIT2(encoding=3, text=title))
+    t.add(TPE1(encoding=3, text=artist))
+    if album:
+        t.add(TALB(encoding=3, text=album))
+    if track:
+        t.add(TRCK(encoding=3, text=str(track)))
+    t.add(COMM(encoding=3, lang="eng", desc="source", text=source))
+    if cover and os.path.exists(cover):
+        t.delall("APIC")
+        with open(cover, "rb") as f:
+            t.add(APIC(encoding=3, mime="image/jpeg", type=3, desc="Cover", data=f.read()))
+    t.save(path, v2_version=3)
+
+
+def tag_mp4(path, title, artist, album, source, cover=None):
+    from mutagen.mp4 import MP4, MP4Cover
+    m = MP4(path)
+    m["\xa9nam"] = [title]
+    m["\xa9ART"] = [artist]
+    if album:
+        m["\xa9alb"] = [album]
+    m["\xa9cmt"] = [source]
+    if cover and os.path.exists(cover):
+        with open(cover, "rb") as f:
+            m["covr"] = [MP4Cover(f.read(), imageformat=MP4Cover.FORMAT_JPEG)]
+    m.save()
+
+
+# ── fingerprints ──────────────────────────────────────────────────────────────
+
+_POP = np.array([bin(i).count("1") for i in range(256)], dtype=np.uint8)
+
+
+def fingerprint(path):
+    out = subprocess.run(["fpcalc", "-raw", "-json", "-length", str(FP_SECONDS), path],
+                         capture_output=True, text=True, timeout=300)
+    if out.returncode != 0 or not out.stdout.strip():
+        return None
+    return np.array(json.loads(out.stdout)["fingerprint"], dtype=np.uint32)
+
+
+def similarity(a, b):
+    """Best share of equal bits between two fingerprints over the allowed offsets."""
+    if a is None or b is None or len(a) < 100 or len(b) < 100:
+        return 0.0
+    best = 0.0
+    for s in range(-MAX_SHIFT, MAX_SHIFT + 1, 1):
+        x, y = (a[s:], b) if s >= 0 else (a, b[-s:])
+        n = min(len(x), len(y))
+        if n < 160:              # need ~20 s of overlap
+            continue
+        diff = np.bitwise_xor(x[:n], y[:n]).view(np.uint8)
+        sim = 1.0 - _POP[diff].sum() / (n * 32.0)
+        if sim > best:
+            best = sim
+    return best
+
+
+def fp_encode(fp):
+    return base64.b64encode(fp.astype("<u4").tobytes()).decode()
+
+
+def fp_decode(s):
+    return np.frombuffer(base64.b64decode(s), dtype="<u4").astype(np.uint32)
+
+
+# ── library index ─────────────────────────────────────────────────────────────
+
+class Library:
+    """What's already there: duration, our source id, and (lazily) a fingerprint per file."""
+
+    def __init__(self):
+        self.path = os.path.join(STATE, "library_index.json")
+        self.idx = load_json(self.path, {})
+        self.dirty = 0
+
+    def refresh(self):
+        seen = set()
+        for folder, exts, kind in ((LIB, AUDIO_EXTS, "audio"), (VIDEOS, VIDEO_EXTS, "video")):
+            if not os.path.isdir(folder):
+                continue
+            for name in os.listdir(folder):
+                if os.path.splitext(name)[1].lower() not in exts:
+                    continue
+                p = os.path.join(folder, name)
+                try:
+                    st = os.stat(p)
+                except OSError:
+                    continue
+                seen.add(p)
+                e = self.idx.get(p)
+                if e and e["size"] == st.st_size and e["mtime"] == int(st.st_mtime):
+                    continue
+                self.idx[p] = {"kind": kind, "size": st.st_size, "mtime": int(st.st_mtime),
+                               "dur": duration_of(p), "src": read_source(p)}
+                self.dirty += 1
+                if self.dirty % 200 == 0:
+                    log(f"  indexed {self.dirty} files…")
+                    self.save()
+        for p in list(self.idx):
+            if p not in seen:
+                del self.idx[p]
+        self.save()
+        a = sum(1 for e in self.idx.values() if e["kind"] == "audio")
+        log(f"Library: {a} audio, {len(self.idx) - a} video")
+
+    def save(self):
+        save_json(self.path, self.idx)
+
+    def by_source(self, src, kind):
+        for p, e in self.idx.items():
+            if e["kind"] == kind and e.get("src") == src:
+                return p
+        return None
+
+    def add(self, path, kind, src, fp=None):
+        st = os.stat(path)
+        self.idx[path] = {"kind": kind, "size": st.st_size, "mtime": int(st.st_mtime),
+                          "dur": duration_of(path), "src": src}
+        if fp is not None:
+            self.idx[path]["fp"] = fp_encode(fp)
+        self.save()
+
+    def find_same(self, fp, dur, kind):
+        """An existing file of this kind that is the same recording, or None."""
+        tol = 90 + 0.05 * dur
+        cands = [(p, e) for p, e in self.idx.items()
+                 if e["kind"] == kind and (not e.get("dur") or abs(e["dur"] - dur) <= tol)]
+        cands.sort(key=lambda pe: abs((pe[1].get("dur") or 0) - dur))
+        for p, e in cands:
+            if "fp" not in e:
+                f = fingerprint(p)
+                e["fp"] = fp_encode(f) if f is not None else ""
+                self.dirty += 1
+                if self.dirty % 25 == 0:
+                    self.save()
+            if not e["fp"]:
+                continue
+            s = similarity(fp, fp_decode(e["fp"]))
+            if s >= MATCH:
+                self.save()
+                return p, s
+        self.save()
+        return None, 0.0
+
+
+# ── helpers ───────────────────────────────────────────────────────────────────
+
+def safe_name(s, limit=140):
+    s = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", s or "")
+    s = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]+", "", s)   # emoji
+    s = re.sub(r"\s+", " ", s).strip(" .-_")
+    return (s[:limit].rstrip(" .-_") or "Recitation")
+
+
+def free_path(folder, base, ext, tag):
+    p = os.path.join(folder, base + ext)
+    if not os.path.exists(p):
+        return p
+    return os.path.join(folder, f"{base} [{tag}]{ext}")
+
+
+def to_mp3(src, dst):
+    tmp = dst + ".part.mp3"
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-vn", "-map", "0:a:0",
+                        "-c:a", "libmp3lame", "-q:a", "2", tmp], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.strip()[-300:])
+    shutil.move(tmp, dst)
+
+
+def place(src, dst):
+    """Move a finished file into the library (copy then rename, safe on network shares)."""
+    tmp = dst + ".part"
+    shutil.copyfile(src, tmp)
+    os.replace(tmp, dst)
+
+
+# ── YouTube ───────────────────────────────────────────────────────────────────
+
+def youtube(urls, artist, lib, done, args):
+    import yt_dlp
+
+    base_opts = {"quiet": True, "no_warnings": True, "noprogress": True, "retries": 10,
+                 "fragment_retries": 10, "ignoreerrors": False, "socket_timeout": 30}
+    if args.cookies:
+        base_opts["cookiefile"] = args.cookies
+
+    for url in urls:
+        with yt_dlp.YoutubeDL({**base_opts, "extract_flat": "in_playlist"}) as y:
+            info = y.extract_info(url, download=False)
+        entries = info.get("entries") or [info]
+        album = info.get("title") if info.get("entries") else None
+        log(f"== {album or info.get('title')}: {len(entries)} video(s)")
+
+        for i, ent in enumerate(entries, 1):
+            vid = ent.get("id")
+            if not vid:
+                continue
+            src = f"yt:{vid}"
+            title = ent.get("title") or vid
+            if title in ("[Private video]", "[Deleted video]"):
+                log(f"[{i}] skip {title}")
+                continue
+            if done.get(src, {}).get("ok") and not args.recheck:
+                log(f"[{i}] already done: {title}")
+                continue
+
+            have_video = lib.by_source(src, "video")
+            have_audio = lib.by_source(src, "audio")
+            want_video = not args.audio_only and not have_video
+            if not want_video and (have_audio or args.video_only):
+                log(f"[{i}] already in library: {title}")
+                done[src] = {"ok": True, "title": title, "video": have_video, "audio": have_audio}
+                save_json(os.path.join(STATE, "fetched.json"), done)
+                continue
+            if args.dry_run:
+                log(f"[{i}] would fetch: {title}")
+                continue
+
+            with tempfile.TemporaryDirectory(dir=args.tmp) as tmp:
+                fmt = ("bv*[ext=mp4][height<=%d]+ba[ext=m4a]/b[ext=mp4][height<=%d]/bv*[height<=%d]+ba/b"
+                       % (args.max_height, args.max_height, args.max_height)) if want_video else "ba[ext=m4a]/ba/b"
+                opts = {**base_opts, "format": fmt, "merge_output_format": "mp4",
+                        "outtmpl": os.path.join(tmp, "media.%(ext)s"),
+                        "writethumbnail": True,
+                        "postprocessors": [{"key": "FFmpegThumbnailsConvertor", "format": "jpg"}]}
+                try:
+                    with yt_dlp.YoutubeDL(opts) as y:
+                        full = y.extract_info(f"https://www.youtube.com/watch?v={vid}", download=True)
+                except Exception as e:
+                    log(f"[{i}] FAILED download {title}: {str(e)[:200]}")
+                    continue
+                title = full.get("title") or title
+                who = artist or full.get("artist") or full.get("channel") or full.get("uploader") or "Unknown"
+                media = next((os.path.join(tmp, f) for f in os.listdir(tmp)
+                              if f.startswith("media.") and not f.endswith((".jpg", ".webp", ".png", ".part"))), None)
+                cover = os.path.join(tmp, "media.jpg")
+                if not media:
+                    log(f"[{i}] FAILED: no file for {title}")
+                    continue
+                fp = fingerprint(media)
+                dur = float(full.get("duration") or duration_of(media))
+                rec = {"ok": True, "title": title}
+
+                # video
+                if want_video:
+                    same, s = lib.find_same(fp, dur, "video")
+                    if same:
+                        log(f"[{i}] video already there ({s:.0%} match): {os.path.basename(same)}")
+                        rec["video"] = same
+                    else:
+                        os.makedirs(VIDEOS, exist_ok=True)
+                        dst = free_path(VIDEOS, safe_name(title), ".mp4", vid)
+                        tag_mp4(media, title, who, album, src, cover)
+                        place(media, dst)
+                        lib.add(dst, "video", src, fp)
+                        rec["video"] = dst
+                        log(f"[{i}] + video  {os.path.basename(dst)}")
+                else:
+                    rec["video"] = have_video
+
+                # audio
+                if args.video_only or have_audio:
+                    rec["audio"] = have_audio
+                else:
+                    same, s = lib.find_same(fp, dur, "audio")
+                    if same:
+                        log(f"[{i}] audio already there ({s:.0%} match): {os.path.basename(same)}")
+                        rec["audio"] = same
+                    else:
+                        dst = free_path(LIB, safe_name(title), ".mp3", vid)
+                        part = os.path.join(tmp, "audio.mp3")
+                        try:
+                            to_mp3(media, part)
+                        except RuntimeError as e:
+                            log(f"[{i}] FAILED mp3 for {title}: {e}")
+                            continue
+                        tag_mp3(part, title, who, album, src, cover)
+                        place(part, dst)
+                        lib.add(dst, "audio", src, fp)
+                        rec["audio"] = dst
+                        log(f"[{i}] + audio  {os.path.basename(dst)}")
+
+                done[src] = rec
+                save_json(os.path.join(STATE, "fetched.json"), done)
+            time.sleep(args.pause)
+
+
+# ── mp3quran.net ──────────────────────────────────────────────────────────────
+
+API = "https://mp3quran.net/api/v3/reciters?language=eng"
+
+
+def http_json(url):
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.load(r)
+
+
+def surah_names():
+    try:
+        with open(META) as f:
+            return {s["n"]: s["tr"] for s in json.load(f)["surahs"]}
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
+def find_mp3quran(query):
+    q = query.lower()
+    for r in http_json(API)["reciters"]:
+        if q in r["name"].lower():
+            for m in r["moshaf"]:
+                print(f"  moshaf {m['id']:>5}  {r['name']} — {m['name']} ({m['surah_total']} surahs)")
+
+
+def mp3quran(moshaf_id, artist, lib, done, args):
+    moshaf = reciter = None
+    for r in http_json(API)["reciters"]:
+        for m in r["moshaf"]:
+            if str(m["id"]) == str(moshaf_id):
+                moshaf, reciter = m, r
+    if not moshaf:
+        sys.exit(f"No mp3quran moshaf {moshaf_id}. Use --find-mp3quran NAME to list them.")
+    who = artist or reciter["name"]
+    names = surah_names()
+    surahs = [int(x) for x in str(moshaf["surah_list"]).split(",") if x.strip()]
+    log(f"== {who} — {moshaf['name']}: {len(surahs)} surahs")
+
+    for n in surahs:
+        src = f"mp3quran:{moshaf['id']}:{n}"
+        label = f"{n:03d} {names.get(n, '')}".strip()
+        if (done.get(src, {}).get("ok") and not args.recheck) or lib.by_source(src, "audio"):
+            log(f"[{label}] already in library")
+            continue
+        if args.dry_run:
+            log(f"[{label}] would fetch")
+            continue
+        url = f"{moshaf['server'].rstrip('/')}/{n:03d}.mp3"
+        with tempfile.TemporaryDirectory(dir=args.tmp) as tmp:
+            part = os.path.join(tmp, "s.mp3")
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": UA})
+                with urllib.request.urlopen(req, timeout=120) as r, open(part, "wb") as f:
+                    shutil.copyfileobj(r, f, 1 << 20)
+            except Exception as e:
+                log(f"[{label}] FAILED download: {e}")
+                continue
+            fp = fingerprint(part)
+            same, s = lib.find_same(fp, duration_of(part), "audio")
+            if same:
+                log(f"[{label}] already there ({s:.0%} match): {os.path.basename(same)}")
+                done[src] = {"ok": True, "audio": same}
+            else:
+                title = f"Surah {names[n]} ({n})" if n in names else f"Surah {n}"
+                dst = free_path(LIB, safe_name(f"{who} - {label}"), ".mp3", str(moshaf["id"]))
+                tag_mp3(part, title, who, moshaf["name"], src, track=n)
+                place(part, dst)
+                lib.add(dst, "audio", src, fp)
+                done[src] = {"ok": True, "audio": dst}
+                log(f"[{label}] + audio  {os.path.basename(dst)}")
+            save_json(os.path.join(STATE, "fetched.json"), done)
+        time.sleep(args.pause)
+
+
+# ── main ──────────────────────────────────────────────────────────────────────
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("urls", nargs="*", help="YouTube video or playlist links")
+    ap.add_argument("--artist", help="reciter name to tag (default: channel name / mp3quran name)")
+    ap.add_argument("--mp3quran", metavar="MOSHAF_ID", action="append", default=[],
+                    help="download a full recitation from mp3quran.net (id from --find-mp3quran)")
+    ap.add_argument("--find-mp3quran", metavar="NAME", help="list mp3quran recitations matching NAME")
+    ap.add_argument("--audio-only", action="store_true", help="YouTube: don't keep the mp4")
+    ap.add_argument("--video-only", action="store_true", help="YouTube: don't make an mp3")
+    ap.add_argument("--max-height", type=int, default=1080, help="video quality cap (default 1080)")
+    ap.add_argument("--dry-run", action="store_true", help="show what would be fetched")
+    ap.add_argument("--recheck", action="store_true", help="look again at items marked done")
+    ap.add_argument("--cookies", help="cookies.txt for YouTube if it asks you to sign in")
+    ap.add_argument("--pause", type=float, default=2.0, help="seconds between downloads")
+    ap.add_argument("--tmp", default=os.environ.get("TMPDIR", "/tmp"))
+    args = ap.parse_args()
+
+    if args.find_mp3quran:
+        find_mp3quran(args.find_mp3quran)
+        return
+    if not args.urls and not args.mp3quran:
+        ap.print_help()
+        return
+    if not os.path.isdir(LIB):
+        sys.exit(f"Library folder {LIB} not found")
+    probe = os.path.join(LIB, ".fetch_write_test")
+    try:
+        open(probe, "w").close()
+        os.remove(probe)
+    except OSError as e:
+        sys.exit(f"Can't write to the library ({e}). Is the share mounted read-write?")
+
+    os.makedirs(STATE, exist_ok=True)
+    done = load_json(os.path.join(STATE, "fetched.json"), {})
+    lib = Library()
+    log("Indexing the library (first run reads every file's tags; later runs are quick)…")
+    lib.refresh()
+
+    if args.urls:
+        youtube(args.urls, args.artist, lib, done, args)
+    for mid in args.mp3quran:
+        mp3quran(mid, args.artist, lib, done, args)
+    lib.save()
+    log("Finished. New tracks appear on the site after: docker restart quran-app")
+
+
+if __name__ == "__main__":
+    main()
