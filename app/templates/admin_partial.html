@@ -8,6 +8,7 @@
     <button class="adm-tab"        id="tab-tracks"   onclick="admSwitchTab('tracks')">Edit Tracks</button>
     <button class="adm-tab"        id="tab-settings" onclick="admSwitchTab('settings')">Home Settings</button>
     <button class="adm-tab"        id="tab-sync"     onclick="admSwitchTab('sync')">Ayah Sync</button>
+    <button class="adm-tab"        id="tab-visits"   onclick="admSwitchTab('visits')">Visitors</button>
   </div>
 
   <!-- ══════════════════════════════ BULK RENAME ══════════════════════════════ -->
@@ -185,6 +186,29 @@
       <input type="text" class="inp adm-inp" id="sy-q" placeholder="Search by name or reciter…" oninput="sySearchSoon()">
     </div>
     <div class="sy-list" id="sy-list"><p class="adm-hint">Loading…</p></div>
+  </div>
+
+  <!-- ══════════════════════════════ VISITORS ══════════════════════════════ -->
+  <div id="adm-visits" class="adm-pane" style="display:none">
+    <div class="vs-range" id="vs-range">
+      <button data-d="1">24 hours</button><button data-d="7" class="on">7 days</button>
+      <button data-d="30">30 days</button><button data-d="90">90 days</button><button data-d="365">Year</button>
+      <span class="vs-live" id="vs-live"></span>
+    </div>
+    <div class="vs-cards" id="vs-cards"></div>
+    <div class="vs-chart" id="vs-chart"></div>
+    <div class="vs-grid">
+      <div class="vs-box"><h4>Pages</h4><div id="vs-pages"></div></div>
+      <div class="vs-box"><h4>Came from</h4><div id="vs-referrers"></div></div>
+      <div class="vs-box"><h4>Countries</h4><div id="vs-countries"></div></div>
+      <div class="vs-box"><h4>Devices</h4><div id="vs-devices"></div></div>
+      <div class="vs-box"><h4>Browsers</h4><div id="vs-browsers"></div></div>
+      <div class="vs-box"><h4>Systems</h4><div id="vs-oses"></div></div>
+    </div>
+    <div class="adm-step-hd" style="margin-top:22px">Latest visits</div>
+    <div class="vs-recent" id="vs-recent"></div>
+    <p class="adm-hint" style="margin-top:14px">Only real browsers are counted (bots and link previews don't run the counter).
+      No cookies are used: a visitor is a daily-changing hash of their connection and browser, so one person is counted once a day.</p>
   </div>
 </div>
 
@@ -374,6 +398,30 @@
   .adm-preview-grid{grid-template-columns:repeat(3,1fr);}
   .adm-img-row{flex-direction:column;}
 }
+
+.vs-range{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+.vs-range button{background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:99px;padding:6px 14px;font-size:13px;cursor:pointer}
+.vs-range button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.vs-live{margin-left:auto;font-size:13px;color:var(--muted)}
+.vs-live b{color:var(--accent)}
+.vs-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+.vs-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px}
+.vs-card .n{font-size:24px;font-weight:700}
+.vs-card .l{font-size:12px;color:var(--muted);margin-top:2px}
+.vs-card .ch{font-size:12px;margin-left:6px}
+.vs-up{color:var(--accent)} .vs-down{color:#e0707a}
+.vs-chart{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:16px}
+.vs-chart svg{width:100%;height:170px;display:block}
+.vs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.vs-box{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px}
+.vs-box h4{margin:0 0 8px;font-size:13px;color:var(--muted);font-weight:600}
+.vs-row{position:relative;display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:4px 6px;border-radius:6px;overflow:hidden}
+.vs-row i{position:absolute;inset:0 auto 0 0;background:var(--accent-dim);z-index:0}
+.vs-row span{position:relative;z-index:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vs-recent{display:flex;flex-direction:column;gap:2px;font-size:13px}
+.vs-rec{display:grid;grid-template-columns:70px 34px 1fr auto;gap:8px;padding:6px 8px;border-radius:8px;background:var(--surface)}
+.vs-rec .m{color:var(--muted);font-size:12px}
+.vs-empty{color:var(--muted);font-size:13px}
 </style>
 
 <script>
@@ -388,14 +436,78 @@ var _layoutDragSrc  = null;
 
 /* ── Tab switch ───────────────────────────────── */
 window.admSwitchTab = function(tab) {
-  ['bulk','tracks','settings','sync'].forEach(function(t){
+  ['bulk','tracks','settings','sync','visits'].forEach(function(t){
     document.getElementById('adm-'+t).style.display = t===tab?'':'none';
     document.getElementById('tab-'+t).classList.toggle('active', t===tab);
   });
   if (tab==='tracks'   && !_admAllTracks.length)   loadAdmTracks();
   if (tab==='settings' && !_admSiteSettings.loaded) loadSiteSettings();
   if (tab==='sync') syStart(); else syStop();
+  if (tab==='visits') vsStart(); else vsStop();
 };
+
+/* ── Visitors ─────────────────────────────────── */
+var _vsDays = 7, _vsTimer = null;
+var VS_FLAGS = function(cc){ return cc && cc.length===2 ? String.fromCodePoint.apply(null, cc.toUpperCase().split('').map(function(c){return 127397+c.charCodeAt(0);})) : '🌐'; };
+function vsStart(){ vsLoad(); clearInterval(_vsTimer); _vsTimer = setInterval(vsLoad, 30000); }
+function vsStop(){ clearInterval(_vsTimer); _vsTimer = null; }
+document.getElementById('vs-range').addEventListener('click', function(e){
+  var b = e.target.closest('button'); if (!b) return;
+  _vsDays = +b.dataset.d;
+  this.querySelectorAll('button').forEach(function(x){ x.classList.toggle('on', x===b); });
+  vsLoad();
+});
+function vsTime(s){ if (s==null) return '–'; if (s<60) return s+'s'; return Math.floor(s/60)+'m '+(s%60)+'s'; }
+function vsAgo(iso){
+  var s = Math.round((Date.now()-new Date(iso))/1000);
+  if (s<60) return 'just now'; if (s<3600) return Math.floor(s/60)+' min ago';
+  if (s<86400) return Math.floor(s/3600)+' h ago';
+  return new Date(iso).toLocaleDateString(undefined,{day:'numeric',month:'short'});
+}
+function vsList(id, rows, fmt){
+  var el = document.getElementById(id);
+  if (!rows.length){ el.innerHTML = '<div class="vs-empty">No data yet</div>'; return; }
+  var max = rows[0][1];
+  el.innerHTML = rows.map(function(r){
+    return '<div class="vs-row"><i style="width:'+(100*r[1]/max)+'%"></i><span>'+(fmt?fmt(r[0]):syEsc(r[0]))+'</span><span>'+r[1]+'</span></div>';
+  }).join('');
+}
+function vsChart(data){
+  var W=800, H=170, pad=22, n=data.length, max=Math.max(1, Math.max.apply(null, data.map(function(d){return d.views;})));
+  var bw=(W-pad)/n, out='';
+  data.forEach(function(d,i){
+    var x=pad+i*bw, hv=(H-30)*d.views/max, hu=(H-30)*d.visitors/max;
+    out+='<rect x="'+(x+bw*.15)+'" y="'+(H-20-hv)+'" width="'+(bw*.7)+'" height="'+hv+'" rx="3" fill="var(--accent-dim)"><title>'+d.label+': '+d.views+' page views</title></rect>';
+    out+='<rect x="'+(x+bw*.3)+'" y="'+(H-20-hu)+'" width="'+(bw*.4)+'" height="'+hu+'" rx="3" fill="var(--accent)"><title>'+d.label+': '+d.visitors+' visitors</title></rect>';
+    var every=Math.ceil(n/10);
+    if (i%every===0) out+='<text x="'+(x+bw/2)+'" y="'+(H-5)+'" font-size="11" text-anchor="middle" fill="var(--muted)">'+d.label+'</text>';
+  });
+  out+='<text x="0" y="12" font-size="11" fill="var(--muted)">'+max+'</text>';
+  document.getElementById('vs-chart').innerHTML='<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'+out+'</svg>'+
+    '<div class="adm-hint" style="margin:6px 0 0"><span style="color:var(--accent)">■</span> visitors &nbsp; <span style="opacity:.5;color:var(--accent)">■</span> page views</div>';
+}
+function vsLoad(){
+  fetch('/api/admin/visits?days='+_vsDays, {credentials:'same-origin'}).then(function(r){return r.json();}).then(function(d){
+    var ch = d.prev_visitors ? Math.round(100*(d.visitors-d.prev_visitors)/d.prev_visitors) : null;
+    var chs = ch==null ? '' : '<span class="ch '+(ch>=0?'vs-up':'vs-down')+'">'+(ch>=0?'▲':'▼')+Math.abs(ch)+'%</span>';
+    document.getElementById('vs-cards').innerHTML =
+      '<div class="vs-card"><div class="n">'+d.visitors+chs+'</div><div class="l">Visitors</div></div>'+
+      '<div class="vs-card"><div class="n">'+d.views+'</div><div class="l">Page views</div></div>'+
+      '<div class="vs-card"><div class="n">'+d.users+'</div><div class="l">Signed-in users</div></div>'+
+      '<div class="vs-card"><div class="n">'+vsTime(d.avg_secs)+'</div><div class="l">Avg time on a page</div></div>'+
+      '<div class="vs-card"><div class="n">'+(d.bounce==null?'–':d.bounce+'%')+'</div><div class="l">Left after one page</div></div>';
+    document.getElementById('vs-live').innerHTML = '<b>●</b> '+d.live+' on the site now';
+    vsChart(d.chart);
+    vsList('vs-pages', d.pages); vsList('vs-referrers', d.referrers);
+    vsList('vs-countries', d.countries, function(c){ return VS_FLAGS(c)+' '+c; });
+    vsList('vs-devices', d.devices); vsList('vs-browsers', d.browsers); vsList('vs-oses', d.oses);
+    document.getElementById('vs-recent').innerHTML = d.recent.length ? d.recent.map(function(r){
+      return '<div class="vs-rec"><span class="m">'+vsAgo(r.ts)+'</span><span title="'+syEsc(r.country)+'">'+VS_FLAGS(r.country)+'</span>'+
+        '<span>'+syEsc(r.path)+(r.ref?' <span class="m">from '+syEsc(r.ref)+'</span>':'')+(r.user?' <span class="m">· '+syEsc(r.user)+'</span>':'')+'</span>'+
+        '<span class="m">'+syEsc(r.device)+' · '+syEsc(r.browser)+(r.secs!=null?' · '+vsTime(r.secs):'')+'</span></div>';
+    }).join('') : '<div class="vs-empty">No visits yet — they appear here as people browse.</div>';
+  }).catch(function(){});
+}
 
 /* ── Ayah sync status ─────────────────────────── */
 var _syTimer = null, _syFilter = '', _sySearchT = null;

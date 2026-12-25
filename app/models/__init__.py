@@ -9,3 +9,4 @@ from .site_setting import SiteSetting
 from app.models.video_playlist import VideoPlaylist, VideoPlaylistTrack
 
 from app.models.connect import ConnectDevice, ConnectCommand
+from app.models.page_view import PageView
