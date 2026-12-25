@@ -450,6 +450,10 @@ def check_videos(lib, args):
             still.append(p)
             log(f"[{i}/{len(vids)}] not English/Arabic: {os.path.basename(p)}")
             continue
+        if not is_recitation(name):
+            still.append(p)
+            log(f"[{i}/{len(vids)}] lecture / talk, not a recitation: {os.path.basename(p)}")
+            continue
         ok, _ = on_camera(p, e.get("dur") or duration_of(p))
         if ok is False:
             still.append(p)
@@ -459,7 +463,7 @@ def check_videos(lib, args):
             log(f"[{i}/{len(vids)}] couldn't read, left alone: {os.path.basename(p)}")
         else:
             kept += 1
-    log(f"Videos: {kept} keep, {len(still)} still image / slideshow / other language, {unsure} unreadable")
+    log(f"Videos: {kept} keep, {len(still)} to remove (slideshow / lecture / other language), {unsure} unreadable")
     if not still or args.dry_run:
         return
     delete = False
@@ -809,6 +813,27 @@ OTHER_SCRIPT = re.compile(r"[\u0679\u0688\u0691\u06BA\u06C1\u06D2\u06D3\u067E\u0
 NAMES_SOMEONE = re.compile(r"\b(sheikh|shaykh|shaikh|imam|qari|شيخ|الشيخ|القاري|القارئ|الامام)\b")
 
 
+# Recitations and prayers only: no lectures, khutbahs, lessons, tafsir or Q&A
+TALK = re.compile(
+    r"\b(lecture|lectures|khutbah|khutba|khotba|sermon|talk|lesson|lessons|dars|halaqa|halaqah|reminder|"
+    r"seeking knowledge|knowledge|tafsir|tafseer|explanation|q ?& ?a|questions|podcast|interview|"
+    r"advice|naseeha|nasiha|story|stories|biography|seerah|debate|conference|course|class|"
+    r"محاضره|محاضرة|خطبه|خطبة|درس|دروس|كلمه|كلمة|موعظه|موعظة|تفسير|شرح|نصيحه|نصيحة|"
+    r"فتاوي|فتاوى|سؤال|لقاء|مقابله|قصه|قصة|سيره|سيرة|دوره|دورة)\b", re.I)
+PRAYER = re.compile(
+    r"\b(taraweeh|tarawih|taraweh|qiyam|qiyaam|tahajjud|tahajud|fajr|maghrib|isha|dhuhr|asr|jumu?ah|"
+    r"salah|salat|salaah|prayer|namaz|recitation|recite|reciting|tilawa|tilawah|tilawat|quran|qur'an|"
+    r"khatm|khatam|surah|sura|ayat|ayah|imam|leading|"
+    r"تراويح|التراويح|قيام|القيام|تهجد|التهجد|فجر|الفجر|المغرب|العشاء|صلاه|صلاة|تلاوه|تلاوة|قران|القران|"
+    r"ختمه|ختمة|الختمة|سوره|سورة|ايات|امامه|إمامة)\b", re.I)
+
+
+def is_recitation(title):
+    """False for lectures, khutbahs, lessons, tafsir and the like."""
+    t = norm(title)
+    return not TALK.search(t)
+
+
 def english_or_arabic(title):
     """False for titles in (or translated into) another language, e.g. 'Urdu Tarjuma'."""
     return not (OTHER_LANG.search(title or "") or OTHER_SCRIPT.search(title or ""))
@@ -847,7 +872,7 @@ def yt_reciter(name, variants, searches, args):
         dur = e.get("duration") or 0
         if e.get("live_status") in ("is_live", "is_upcoming") or not (40 <= dur <= 3 * 3600):
             return
-        if not english_or_arabic(title):
+        if not english_or_arabic(title) or not is_recitation(title):
             return
         in_title = names_match(title, variants)
         if not in_title:
@@ -861,6 +886,8 @@ def yt_reciter(name, variants, searches, args):
         if not key:
             if not getattr(args, "on_camera", False):
                 return
+            if not PRAYER.search(norm(title)):
+                return                      # no surah and nothing saying it's a prayer/recitation
             key = (("prayer",), vid)        # e.g. "Taraweeh night 5": keep, each one counts
         
         found.append({"id": vid, "title": title, "channel": chan, "dur": dur, "key": key})
