@@ -5,7 +5,7 @@
    ============================================================ */
 
 const SW_VERSION  = 'v2';
-const CACHE_NAME  = 'quran-shell-v11';   /* bump on deploy so old cached JS/HTML is dropped */
+const CACHE_NAME  = 'quran-shell-v12';   /* bump on deploy so old cached JS/HTML is dropped */
 const DB_NAME     = 'quran-offline';
 const DB_VERSION  = 2;   /* keep in step with openQuranDB() in base.html and offline.js */
 const STORE_AUDIO = 'audio';

@@ -19,6 +19,9 @@ window.Reader = (function() {
     lastUserScroll: 0, loading: null
   };
   var W_PAUSE = 10, W_BASMALA = 29, W_INTRO = 30;   /* weights in "letters" */
+  /* Typical recitation pace in those weights per second (a whole murattal Qur'an
+     is roughly 20-24 hours). Used so a short clip isn't stretched over a whole surah. */
+  var PACE = 4.9;
 
   function get(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
   function put(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -75,6 +78,7 @@ window.Reader = (function() {
         });
       });
       st.units = units; st.total = cum;
+      st.clipStart = findQuotedAyah(st.track && st.track.name);
       rebuildTimeline();
       body.innerHTML = html + '<div class="rd-end"></div>';
       body.style.setProperty('--rd-font', st.font + 'px');
@@ -106,6 +110,36 @@ window.Reader = (function() {
     });
   }
 
+  /* Clip titles often quote the ayah they start from ("يوم نحشر المتقين الى الرحمن وفدا").
+     Find that ayah so a short clip can be followed from the right place. */
+  function plainAr(t) {
+    return (t || '').replace(/<[^>]+>/g, ' ')
+      .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '')
+      .replace(/[\u0622\u0623\u0625\u0671]/g, '\u0627').replace(/\u0629/g, '\u0647').replace(/\u0649/g, '\u064A')
+      .replace(/[^\u0621-\u064A\s]/g, ' ')
+      .replace(/\u0627/g, '')          /* the Mushaf often leaves alif out (الكتب = الكتاب) */
+      .replace(/\s+/g, ' ').trim();
+  }
+  function findQuotedAyah(title) {
+    var words = plainAr(title).split(' ').filter(function(w) { return w.length > 1; });
+    if (words.length < 3) return -1;
+    var best = -1, bestScore = 1;
+    st.units.forEach(function(u, i) {
+      var d = st.data[u.s]; if (!d) return;
+      var ayah = ' ' + plainAr(d.ar[u.a - 1]) + ' ', score = 0;
+      for (var k = 0; k + 1 < words.length; k++) {
+        if (ayah.indexOf(' ' + words[k] + ' ' + words[k + 1] + ' ') >= 0) score++;
+      }
+      if (score > bestScore) { bestScore = score; best = i; }
+    });
+    return best;                      /* needs 3+ words in a row from the same ayah */
+  }
+  /* A recording much shorter than the surah(s) at a normal pace is a clip, not the whole thing */
+  function isClip() {
+    var dur = aud.duration || 0;
+    return dur > 0 && !st.server.length && !st.local.length && dur < 0.5 * (st.total / PACE);
+  }
+
   /* ── Timing model ────────────────────────────────────────── */
   function unitIndex(s, a) {
     for (var i = 0; i < st.units.length; i++) if (st.units[i].s === s && st.units[i].a === a) return i;
@@ -113,6 +147,10 @@ window.Reader = (function() {
   }
   function anchors() {
     var dur = aud.duration || 0, pts = [[0, 0]];
+    if (isClip() && st.clipStart >= 0) {      /* follow from the quoted ayah at a normal pace */
+      var from = st.units[st.clipStart].start;
+      return [[0, from], [dur, Math.min(st.total, from + dur * PACE)]];
+    }
     st.server.concat(st.local).forEach(function(x) {
       var i = unitIndex(x[0], x[1]);
       if (i >= 0) pts.push([x[2], st.units[i].start]);
@@ -185,6 +223,7 @@ window.Reader = (function() {
 
   function indexAt(t) {
     if (direct()) return directIndexAt(t);
+    if (isClip() && st.clipStart < 0) return -1;      /* short clip, start unknown: don't guess */
     var p = posAt(t), u = st.units;
     if (!u.length || p < u[0].start) return -1;
     var lo = 0, hi = u.length - 1;
@@ -198,6 +237,9 @@ window.Reader = (function() {
     var exact = direct() || st.server.length >= Math.max(2, Math.floor(st.units.length * 0.6));
     var mode = exact ? '<span class="sync-dot ok"></span>' + (st.source === 'auto' ? 'Synced automatically' : 'Synced to the recitation')
              : (st.server.length || st.local.length) ? '<span class="sync-dot mid"></span>Partly synced — estimated between sync points'
+             : isClip() ? (st.clipStart >= 0
+                 ? '<span class="sync-dot"></span>Short clip — estimated from the ayah in its title'
+                 : '<span class="sync-dot"></span>Short clip — not synced yet, tap the ayah being recited')
              : '<span class="sync-dot"></span>Estimated position';
     syncEl.innerHTML = '<span class="sync-mode">' + mode + '</span>' +
       '<span class="sync-help">Tap an ayah for options</span>' +
@@ -346,7 +388,7 @@ window.Reader = (function() {
     });
     aud.addEventListener('timeupdate', function() { tick(false); });
     aud.addEventListener('seeked', function() { tick(true); });
-    aud.addEventListener('loadedmetadata', function() { tick(true); });
+    aud.addEventListener('loadedmetadata', function() { if (st.units.length) updateSyncBar(); tick(true); });
     document.addEventListener('qp:track', function(e) {
       if (document.body.classList.contains('reader-open')) loadTrack(e.detail);
       else st.track = null;            /* reload lazily on open */
