@@ -592,3 +592,28 @@ body.reader-open #reader { transform: none; opacity: 1; visibility: visible; poi
 .cast-btn[hidden] { display: none !important; }
 .cast-btn.on { color: var(--accent) !important; }
 .cast-btn.none { opacity: .45; }
+
+/* ── Devices panel ── */
+.devices-panel { position: fixed; z-index: 1200; right: 16px; bottom: 96px; width: min(380px, calc(100vw - 24px));
+  max-height: min(70vh, 560px); overflow-y: auto; padding: 10px 10px 12px; border-radius: 18px;
+  background: var(--surface2, #17201c); border: 1px solid var(--border); box-shadow: 0 18px 50px rgba(0,0,0,.55); }
+.dv-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 6px; font-size: 15px; }
+.dv-x { background: none; border: 0; color: var(--muted); font-size: 22px; cursor: pointer; line-height: 1; }
+.dv-sec { margin: 12px 6px 4px; font-size: 11px; font-weight: 650; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); }
+.dv-row { display: flex; align-items: center; gap: 10px; padding: 9px 8px; border-radius: 12px; cursor: pointer; color: var(--text); }
+.dv-row:hover { background: rgba(255,255,255,.04); }
+.dv-row.me, .dv-row.on { color: var(--accent); cursor: default; }
+.dv-row svg { flex-shrink: 0; }
+.dv-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.dv-meta b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-meta span { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-btn { flex-shrink: 0; background: transparent; border: 1px solid var(--border); color: var(--text); border-radius: 999px;
+  padding: 5px 9px; font: inherit; font-size: 12px; cursor: pointer; }
+.dv-btn:hover { border-color: var(--accent); }
+.dv-send { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.dv-note { margin: 2px 8px 6px; font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.tap-to-play { position: fixed; z-index: 1300; left: 50%; bottom: 110px; transform: translateX(-50%); padding: 14px 22px;
+  border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700;
+  font-size: 15px; box-shadow: 0 10px 30px rgba(0,0,0,.5); cursor: pointer; max-width: calc(100vw - 30px);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) { .devices-panel { right: 12px; left: 12px; width: auto; bottom: 84px; } }

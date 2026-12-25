@@ -7,3 +7,5 @@ from .artist_order import ArtistOrder
 from .site_setting import SiteSetting
 
 from app.models.video_playlist import VideoPlaylist, VideoPlaylistTrack
+
+from app.models.connect import ConnectDevice, ConnectCommand

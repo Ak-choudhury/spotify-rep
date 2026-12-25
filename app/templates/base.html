@@ -774,7 +774,7 @@
     }
   </style>
   <!-- Design layer (overrides the inline styles above) -->
-  <link rel="stylesheet" href="/static/css/app.css?v=9">
+  <link rel="stylesheet" href="/static/css/app.css?v=10">
   <script src="/static/js/quran.js?v=4" defer></script>
   <script src="/static/js/reader.js?v=4" defer></script>
   <script>
@@ -975,6 +975,7 @@
       <button class="rd-tool" onclick="Reader.fontStep(-1)" aria-label="Smaller text">A−</button>
       <button class="rd-tool" onclick="Reader.fontStep(1)" aria-label="Larger text">A+</button>
       <button class="rd-tool tj-tog" onclick="setTajweed(!QuranData.tajweedOn())" aria-pressed="true" title="Tajweed colours">Tajweed</button>
+      <button class="rd-tool devices-btn" onclick="openDevices()" title="Devices" aria-label="Devices"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="13" height="10" rx="1.5"/><path d="M6 18h5"/><rect x="17" y="7" width="5" height="13" rx="1.2"/><circle cx="19.5" cy="15.5" r="1.4"/></svg></button>
       <button class="rd-tool cast-btn" hidden onclick="castClick()" title="Play on TV or speaker" aria-label="Play on TV or speaker"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16.1A5 5 0 0 1 5.9 20"/><path d="M2 12.05A9 9 0 0 1 9.95 20"/><path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg></button>
       <button class="rd-tool" onclick="shareCurrent()" title="Share this recitation" aria-label="Share"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4"/><path d="m15.4 6.5-6.8 4"/></svg></button>
     </div>
@@ -1077,6 +1078,9 @@
     </div>
 
     <div class="p-right" id="p-right-desktop">
+      <button class="ctrl devices-btn" title="Devices: other phones and computers, speakers, TV" onclick="openDevices()" aria-label="Devices">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="13" height="10" rx="1.5"/><path d="M6 18h5"/><rect x="17" y="7" width="5" height="13" rx="1.2"/><circle cx="19.5" cy="15.5" r="1.4"/></svg>
+      </button>
       <button class="ctrl cast-btn" hidden title="Play on TV or speaker" onclick="castClick()" aria-label="Play on TV or speaker">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16.1A5 5 0 0 1 5.9 20"/><path d="M2 12.05A9 9 0 0 1 9.95 20"/><path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg>
       </button>
@@ -2662,5 +2666,6 @@ loadPage({{ _active_url|tojson }}, true);
 {% endif %}
 </script>
 <script src="/static/js/cast.js?v=2"></script>
+<script src="/static/js/devices.js?v=1"></script>
 </body>
 </html>
