@@ -13,9 +13,15 @@
   var ctx = null, rp = null, rpc = null, media = null, lastTime = 0, wasPlaying = false;
 
   function buttons() { return document.querySelectorAll('.cast-btn'); }
+  /* The button shows wherever casting can work (Chrome/Edge, Safari); it's dimmed until
+     a TV or speaker is found on the network, so the feature is never invisible. */
   function showButtons(on) {
     C.available = on;
-    buttons().forEach(function (b) { b.hidden = !on; });
+    buttons().forEach(function (b) {
+      b.hidden = !C.supported;
+      b.classList.toggle('none', !on);
+      if (!C.active) b.title = on ? 'Play on TV or speaker' : 'No TVs or speakers found on your network';
+    });
   }
   function markConnected(on) {
     buttons().forEach(function (b) {
@@ -202,6 +208,10 @@
 
   /* ── The button ──────────────────────────────────────────────── */
   window.castClick = function () {
+    if (!C.available && !C.active) {
+      if (window.showToast) showToast('No TVs or speakers found. Make sure the TV, Chromecast or speaker is on and on the same Wi-Fi as this device.');
+      if (!ctx && !airplay) return;
+    }
     if (ctx) {
       if (C.active) { ctx.endCurrentSession(true); return; }
       ctx.requestSession().catch(function () {});
@@ -215,6 +225,8 @@
 
   /* Load Google's Cast library only where it can work (Chromium browsers, not iPhone) */
   var chromium = /Chrome\/|Chromium\/|Edg\//.test(navigator.userAgent) && !/iPhone|iPad|iPod|SamsungBrowser/.test(navigator.userAgent);
+  C.supported = chromium || airplay;
+  showButtons(false);
   if (chromium) {
     window.__onGCastApiAvailable = function (ok) { if (ok) try { initCast(); } catch (e) {} };
     var s = document.createElement('script');

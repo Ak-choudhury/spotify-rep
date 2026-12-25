@@ -591,3 +591,4 @@ body.reader-open #reader { transform: none; opacity: 1; visibility: visible; poi
 /* ── Cast / AirPlay ── */
 .cast-btn[hidden] { display: none !important; }
 .cast-btn.on { color: var(--accent) !important; }
+.cast-btn.none { opacity: .45; }
