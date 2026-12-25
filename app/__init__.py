@@ -35,7 +35,8 @@ def create_app() -> Flask:
             try:
                 cur.execute("PRAGMA journal_mode=WAL")
                 cur.execute("PRAGMA synchronous=NORMAL")
-                cur.execute("PRAGMA busy_timeout=30000")
+                # short wait: a long one freezes the whole worker (gevent) while it waits
+                cur.execute("PRAGMA busy_timeout=3000")
             finally:
                 cur.close()
     login_manager.init_app(app)

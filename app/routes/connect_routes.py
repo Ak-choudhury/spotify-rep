@@ -38,16 +38,30 @@ def heartbeat():
     dev_id = str(d.get("device_id") or "")[:40]
     if len(dev_id) < 8:
         return jsonify({"error": "device_id"}), 400
-    dev = ConnectDevice.query.filter_by(user_id=current_user.id, device_id=dev_id).first()
+    try:
+        return _heartbeat(d, dev_id)
+    except Exception:
+        db.session.rollback()          # busy database: try again on the next check-in
+        return jsonify({"commands": []})
+
+
+def _heartbeat(d, dev_id):
+    now = datetime.utcnow()
+    with db.session.no_autoflush:
+        dev = ConnectDevice.query.filter_by(user_id=current_user.id, device_id=dev_id).first()
+        cmds = ConnectCommand.query.filter_by(user_id=current_user.id, target=dev_id) \
+            .order_by(ConnectCommand.id).all()
+    name = (str(d.get("name") or "Device").strip() or "Device")[:80]
+    kind = str(d.get("kind") or "computer")[:20]
+    state = json.dumps(_clean_state(d.get("state")))
+    # only write when something changed, or every 10 s to show it's still online
+    if dev and not cmds and dev.name == name and dev.kind == kind and dev.state == state \
+            and now - dev.last_seen < timedelta(seconds=10):
+        return jsonify({"commands": []})
     if not dev:
         dev = ConnectDevice(user_id=current_user.id, device_id=dev_id, name="Device")
         db.session.add(dev)
-    dev.name = (str(d.get("name") or "Device").strip() or "Device")[:80]
-    dev.kind = str(d.get("kind") or "computer")[:20]
-    dev.state = json.dumps(_clean_state(d.get("state")))
-    dev.last_seen = datetime.utcnow()
-    cmds = ConnectCommand.query.filter_by(user_id=current_user.id, target=dev_id) \
-        .order_by(ConnectCommand.id).all()
+    dev.name, dev.kind, dev.state, dev.last_seen = name, kind, state, now
     fresh = [c for c in cmds if datetime.utcnow() - c.created < timedelta(seconds=60)]
     out = []
     for c in fresh:
@@ -57,13 +71,7 @@ def heartbeat():
             pass
     for c in cmds:
         db.session.delete(c)
-    # tidy up devices not seen for a week
-    ConnectDevice.query.filter(ConnectDevice.user_id == current_user.id,
-                               ConnectDevice.last_seen < datetime.utcnow() - timedelta(days=7)).delete()
-    try:
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
+    db.session.commit()
     return jsonify({"commands": out})
 
 

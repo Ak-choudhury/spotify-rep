@@ -66,7 +66,7 @@
   function loop() {
     beat();
     var busy = panelOpen || (!aud.paused) || document.visibilityState === 'visible';
-    setTimeout(loop, busy ? 3000 : 10000);
+    setTimeout(loop, busy ? 4000 : 15000);
   }
 
   function run(c) {

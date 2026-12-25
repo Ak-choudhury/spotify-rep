@@ -84,12 +84,16 @@ class MusicService:
         added = 0
 
         def added_one():
-            # Save every 25 new files so the database is never locked for long, and
-            # let other requests run between files (gevent) so the site stays responsive.
+            # Save each new file straight away: reading tags and making thumbnails is slow
+            # (seconds per video over the network share), and holding the database lock
+            # meanwhile made every other request wait. Let other requests run between files.
             nonlocal added
             added += 1
-            if added % 25 == 0:
+            try:
                 db.session.commit()
+            except Exception:
+                db.session.rollback()
+            if added % 25 == 0:
                 print(f"Music scan: {added} new files so far")
             _yield()
 
