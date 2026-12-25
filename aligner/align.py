@@ -94,6 +94,42 @@ def surah_words(n):
     return _quran[n]
 
 
+def _bare(w):
+    """A word with every alif dropped, so spelling differences between titles and the mushaf don't matter."""
+    return w.replace("ا", "")
+
+
+_index = None
+
+
+def quoted_ayah(title):
+    """(surah, ayah) when the title quotes 3+ consecutive words of an ayah (short clips are
+    often titled with the ayah itself), else None."""
+    global _index
+    tw = [_bare(w) for w in norm(title or "") if len(_bare(w)) > 1]
+    if len(tw) < 3:
+        return None
+    if _index is None:
+        _index = []
+        for n in range(1, 115):
+            try:
+                for a, aw in surah_words(n):
+                    _index.append((n, a, " " + " ".join(_bare(w) for w in aw) + " "))
+            except OSError:
+                pass
+    best = None
+    for i in range(len(tw) - 2):
+        for j in range(len(tw), i + 2, -1):          # longest run first
+            if best and j - i <= best[0]:
+                break
+            phrase = " " + " ".join(tw[i:j]) + " "
+            hits = [(n, a) for n, a, text in _index if phrase in text]
+            if hits and len(hits) <= 3:
+                best = (j - i, hits[0])
+                break
+    return best[1] if best else None
+
+
 from functools import lru_cache
 
 
@@ -627,6 +663,14 @@ def next_track(conn):
           AND t.timings_source IS NULL AND (t.ayah_timings IS NULL OR t.ayah_timings = '')""").fetchall()
     if not rows:
         return None
+    try:                                        # anything someone played in the last 2 hours goes first
+        recent = {r[0] for r in conn.execute(
+            "SELECT DISTINCT track_id FROM listen_event WHERE played_at > datetime('now', '-2 hours')")}
+        now = [r for r in rows if r["id"] in recent]
+        if now:
+            return min(now, key=lambda r: (_size(r["file_path"]), r["id"]))
+    except sqlite3.Error:
+        pass
     if ORDER == "popular":
         return min(rows, key=lambda r: (-r["plays"], r["id"]))
     return min(rows, key=lambda r: (_size(r["file_path"]), r["id"]))
@@ -792,6 +836,10 @@ def process(conn, row, verbose=False):
             surahs = detect_surahs(row["name"])
         except Exception:
             pass
+    if not surahs:                              # a clip titled with the ayah itself
+        q = quoted_ayah(row["name"])
+        if q:
+            surahs = [q[0]]
     if not os.path.exists(row["file_path"]):
         save(conn, row["id"], [], [], "auto-failed")
         process.last = {"id": row["id"], "name": row["name"], "ok": False, "ayat": 0, "coverage": 0,
@@ -886,6 +934,31 @@ def process(conn, row, verbose=False):
     return msg
 
 
+def retry_quoted_clips():
+    """Short clips that failed before because their title names no surah: try each once more,
+    now that the ayah quoted in the title can be used as a hint."""
+    done_file = os.path.join(os.path.dirname(os.environ.get("DB_PATH", "/data/music.db")), "aligner_retried.json")
+    try:
+        done = set(json.load(open(done_file)))
+    except Exception:
+        done = set()
+    conn = db()
+    try:
+        rows = conn.execute("""SELECT id, name FROM track WHERE timings_source = 'auto-failed'
+            AND (surahs IS NULL OR surahs = '') AND (media_type IS NULL OR media_type != 'video')""").fetchall()
+        again = [r["id"] for r in rows if r["id"] not in done and quoted_ayah(r["name"])]
+        for tid in again:
+            conn.execute("UPDATE track SET timings_source = NULL WHERE id = ? AND timings_source = 'auto-failed'", (tid,))
+        conn.commit()
+        if again:
+            print(f"Retrying {len(again)} short clips using the ayah in their title", flush=True)
+            json.dump(sorted(done | set(again)), open(done_file, "w"))
+    except Exception:
+        traceback.print_exc()
+    finally:
+        conn.close()
+
+
 def main_loop():
     os.nice(10)
     try:
@@ -896,6 +969,7 @@ def main_loop():
     print(f"Aligner started: model={MODEL} cross-check={MODEL2} (below {CROSSCHECK_BELOW:.0%}) threads={THREADS} hours={HOURS} "
           f"forced-alignment={'on' if fa_ok else 'off'}", flush=True)
     write_status(state="starting", model=MODEL, hours=HOURS)
+    retry_quoted_clips()
     while True:
         if not in_hours():
             write_status(state="paused", current=None)
