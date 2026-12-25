@@ -73,6 +73,8 @@ def create_app() -> Flask:
     app.register_blueprint(connect_bp)
     from app.routes.visit_routes import visit_bp
     app.register_blueprint(visit_bp)
+    from app.routes.tiktok_routes import tiktok_bp
+    app.register_blueprint(tiktok_bp)
 
     # ── Site identity for every template (name, description, legal) ──
     @app.context_processor
@@ -150,6 +152,8 @@ def create_app() -> Flask:
 
     scheduler = BackgroundScheduler()
     scheduler.add_job(func=scheduled_scan, trigger="interval", hours=24)
+    from app.routes.tiktok_routes import auto_make
+    scheduler.add_job(func=lambda: auto_make(app), trigger="interval", hours=1)
     scheduler.start()
     atexit.register(lambda: scheduler.shutdown())
     # ───────────────────────────────────────────────────────────

@@ -9,6 +9,7 @@
     <button class="adm-tab"        id="tab-settings" onclick="admSwitchTab('settings')">Home Settings</button>
     <button class="adm-tab"        id="tab-sync"     onclick="admSwitchTab('sync')">Ayah Sync</button>
     <button class="adm-tab"        id="tab-visits"   onclick="admSwitchTab('visits')">Visitors</button>
+    <button class="adm-tab"        id="tab-tiktok"   onclick="admSwitchTab('tiktok')">TikTok</button>
   </div>
 
   <!-- ══════════════════════════════ BULK RENAME ══════════════════════════════ -->
@@ -209,6 +210,67 @@
     <div class="vs-recent" id="vs-recent"></div>
     <p class="adm-hint" style="margin-top:14px">Only real browsers are counted (bots and link previews don't run the counter).
       No cookies are used: a visitor is a daily-changing hash of their connection and browser, so one person is counted once a day.</p>
+  </div>
+  <!-- ══════════════════════════════ TIKTOK ══════════════════════════════ -->
+  <div id="adm-tiktok" class="adm-pane" style="display:none">
+    <div class="tt-sub" id="tt-sub">
+      <button data-s="bank" class="on">Bank <span id="ttc-bank"></span></button>
+      <button data-s="sent">In TikTok <span id="ttc-sent"></span></button>
+      <button data-s="posted">Uploaded <span id="ttc-posted"></span></button>
+      <button data-s="setup">Setup</button>
+    </div>
+
+    <div id="tt-make" class="tt-make">
+      <select id="tt-count" class="inp adm-inp"><option>1</option><option selected>3</option><option>5</option><option>10</option></select>
+      <select id="tt-style" class="inp adm-inp"><option value="any">Reciter footage or scenery</option><option value="reciter">Reciter footage</option><option value="scenery">Scenery</option></select>
+      <input id="tt-reciter" class="inp adm-inp" placeholder="Reciter (optional)">
+      <button class="btn btn-p" onclick="ttMake()">Make clips</button>
+      <span class="adm-hint" id="tt-making" style="margin:0"></span>
+    </div>
+    <pre class="tt-log" id="tt-log" style="display:none"></pre>
+
+    <div id="tt-totals" class="vs-cards" style="display:none"></div>
+    <div id="tt-list" class="tt-list"></div>
+
+    <div id="tt-setup" style="display:none">
+      <div class="vs-box" id="tt-acct"></div>
+      <div class="vs-box" style="margin-top:10px">
+        <h4>Automatic clips</h4>
+        <p class="adm-hint">Make this many new clips into the bank every day (0 = off).</p>
+        <select id="tt-auto" class="inp adm-inp" onchange="ttSet({auto_per_day:+this.value})"><option>0</option><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option></select>
+        <label class="tt-chk" style="margin-top:12px"><input type="checkbox" id="tt-audited" onchange="ttSet({audited:this.checked})">
+          My TikTok app has passed TikTok's review (shows "Post now" for public posts)</label>
+      </div>
+      <div class="vs-box" style="margin-top:10px">
+        <h4>Scenery footage</h4>
+        <p class="adm-hint" id="tt-scen"></p>
+        <button class="btn btn-g" id="tt-pexels" onclick="ttMake(true)">Download scenery from Pexels and make clips</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Post-now dialog (TikTok's required posting screen) -->
+  <div class="tt-modal" id="tt-modal" style="display:none" onclick="if(event.target===this)ttClose()">
+    <div class="tt-dlg">
+      <h3>Post to TikTok</h3>
+      <div class="adm-hint" id="tt-dlg-who"></div>
+      <div class="tt-dlg-body">
+        <video id="tt-dlg-vid" controls playsinline></video>
+        <div style="flex:1;min-width:0">
+          <label class="adm-lbl">Caption</label>
+          <textarea id="tt-dlg-cap" class="inp adm-inp" rows="8"></textarea>
+          <label class="adm-lbl">Who can view this video</label>
+          <select id="tt-dlg-priv" class="inp adm-inp"><option value="" selected disabled>Choose…</option></select>
+          <label class="tt-chk"><input type="checkbox" id="tt-dlg-com"> Allow comments</label>
+          <label class="tt-chk"><input type="checkbox" id="tt-dlg-duet"> Allow Duet</label>
+          <label class="tt-chk"><input type="checkbox" id="tt-dlg-stitch"> Allow Stitch</label>
+          <p class="adm-hint">By posting, you agree to TikTok's <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Music Usage Confirmation</a>.</p>
+          <p class="adm-hint">After posting it can take a few minutes for TikTok to process the video.</p>
+          <div class="adm-btn-row"><button class="btn btn-g" onclick="ttClose()">Cancel</button>
+            <button class="btn btn-p" id="tt-dlg-go" onclick="ttPostNow()">Post</button></div>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -422,6 +484,33 @@
 .vs-rec{display:grid;grid-template-columns:70px 34px 1fr auto;gap:8px;padding:6px 8px;border-radius:8px;background:var(--surface)}
 .vs-rec .m{color:var(--muted);font-size:12px}
 .vs-empty{color:var(--muted);font-size:13px}
+
+.tt-sub{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.tt-sub button{background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:99px;padding:6px 14px;font-size:13px;cursor:pointer}
+.tt-sub button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.tt-sub span{opacity:.75}
+.tt-make{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.tt-make .adm-inp{width:auto;min-width:0}
+.tt-log{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px;font-size:11.5px;max-height:160px;overflow:auto;white-space:pre-wrap}
+.tt-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.tt-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.tt-card video{width:100%;aspect-ratio:9/16;max-height:440px;background:#000;display:block;object-fit:contain}
+.tt-card .b{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.tt-card .t{font-weight:600;font-size:14px}
+.tt-card .m{font-size:12px;color:var(--muted)}
+.tt-card textarea{font-size:12.5px;min-height:110px;resize:vertical}
+.tt-card .row{display:flex;gap:6px;flex-wrap:wrap}
+.tt-card .row .btn{font-size:12.5px;padding:6px 10px}
+.tt-card .note{font-size:12px;color:var(--gold)}
+.tt-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;text-align:center;font-size:12px;color:var(--muted)}
+.tt-stats b{display:block;font-size:16px;color:var(--text)}
+.tt-chk{display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0}
+.tt-modal{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:9500;display:flex;align-items:center;justify-content:center;padding:16px}
+.tt-dlg{background:var(--bg);border:1px solid var(--border);border-radius:16px;padding:18px;max-width:760px;width:100%;max-height:92vh;overflow:auto}
+.tt-dlg h3{margin:0 0 4px}
+.tt-dlg-body{display:flex;gap:14px;margin-top:12px;flex-wrap:wrap}
+.tt-dlg video{width:220px;aspect-ratio:9/16;background:#000;border-radius:10px}
+.tt-dlg .adm-inp{width:100%;margin-bottom:8px}
 </style>
 
 <script>
@@ -436,7 +525,7 @@ var _layoutDragSrc  = null;
 
 /* ── Tab switch ───────────────────────────────── */
 window.admSwitchTab = function(tab) {
-  ['bulk','tracks','settings','sync','visits'].forEach(function(t){
+  ['bulk','tracks','settings','sync','visits','tiktok'].forEach(function(t){
     document.getElementById('adm-'+t).style.display = t===tab?'':'none';
     document.getElementById('tab-'+t).classList.toggle('active', t===tab);
   });
@@ -444,7 +533,187 @@ window.admSwitchTab = function(tab) {
   if (tab==='settings' && !_admSiteSettings.loaded) loadSiteSettings();
   if (tab==='sync') syStart(); else syStop();
   if (tab==='visits') vsStart(); else vsStop();
+  if (tab==='tiktok') ttStart(); else ttStop();
 };
+
+/* ── TikTok ───────────────────────────────────── */
+var _ttSub = 'bank', _ttTimer = null, _ttAcct = {}, _ttClip = null;
+function ttApi(url, opt){
+  opt = opt || {};
+  return fetch(url, {method: opt.method||'GET', credentials:'same-origin',
+    headers: opt.body ? {'Content-Type':'application/json'} : {}, body: opt.body ? JSON.stringify(opt.body) : undefined})
+    .then(function(r){ return r.json().then(function(d){ if (!r.ok) throw new Error(d.error||('HTTP '+r.status)); return d; }); });
+}
+function ttStart(){
+  ttAccount().then(function(){ ttShow(_ttSub); });
+  var q = new URLSearchParams(location.search).get('tt');
+  if (q) showToast(q==='connected' ? 'TikTok account connected' : 'TikTok: '+q, q==='connected'?'ok':'err');
+  clearInterval(_ttTimer); _ttTimer = setInterval(ttPoll, 5000);
+}
+function ttStop(){ clearInterval(_ttTimer); _ttTimer = null; }
+function ttAccount(creator){
+  return ttApi('/api/admin/tiktok/account'+(creator?'?creator=1':'')).then(function(a){ _ttAcct = a; return a; });
+}
+document.getElementById('tt-sub').addEventListener('click', function(e){
+  var b = e.target.closest('button'); if (b) ttShow(b.dataset.s);
+});
+function ttShow(sub){
+  _ttSub = sub;
+  document.querySelectorAll('#tt-sub button').forEach(function(b){ b.classList.toggle('on', b.dataset.s===sub); });
+  document.getElementById('tt-setup').style.display = sub==='setup' ? '' : 'none';
+  document.getElementById('tt-list').style.display = sub==='setup' ? 'none' : '';
+  document.getElementById('tt-make').style.display = sub==='bank' ? '' : 'none';
+  document.getElementById('tt-totals').style.display = sub==='posted' ? '' : 'none';
+  if (sub==='setup') return ttSetup();
+  if (sub!=='bank' && _ttAcct.connected) ttApi('/api/admin/tiktok/refresh',{method:'POST',body:{}}).catch(function(){}).then(ttLoad);
+  else ttLoad();
+}
+function ttPoll(){
+  ttApi('/api/admin/tiktok/log').then(function(d){
+    var el = document.getElementById('tt-making'), lg = document.getElementById('tt-log');
+    el.textContent = d.making ? 'Making clips… (about 30–60 s each)' : '';
+    lg.style.display = (d.making || lg.dataset.show) && d.log ? '' : 'none';
+    lg.textContent = d.log; lg.scrollTop = lg.scrollHeight;
+    if (lg.dataset.wasMaking && !d.making && _ttSub==='bank') ttLoad();
+    lg.dataset.wasMaking = d.making ? '1' : '';
+  }).catch(function(){});
+}
+function ttMake(pexels){
+  ttApi('/api/admin/tiktok/make', {method:'POST', body:{count:+document.getElementById('tt-count').value,
+    style:document.getElementById('tt-style').value, reciter:document.getElementById('tt-reciter').value.trim(), pexels:!!pexels}})
+    .then(function(){ document.getElementById('tt-log').dataset.show='1'; showToast('Making clips — they appear in the bank as they finish','ok'); if (pexels) ttShow('bank'); ttPoll(); })
+    .catch(function(e){ showToast(e.message,'err'); });
+}
+function ttRef(c){ return c.surah+':'+c.ayah_from+(c.ayah_to!==c.ayah_from?'-'+c.ayah_to:''); }
+function ttNum(n){ n=n||0; return n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(1)+'K':String(n); }
+function ttLoad(){
+  ttApi('/api/admin/tiktok/clips?status='+_ttSub).then(function(d){
+    ['bank','sent','posted'].forEach(function(k){ document.getElementById('ttc-'+k).textContent = d.counts[k] ? '('+d.counts[k]+')' : ''; });
+    var list = document.getElementById('tt-list');
+    if (!d.clips.length){
+      list.innerHTML = '<p class="adm-hint">'+({bank:'The bank is empty — press "Make clips". Clips need recitations synced word by word, which the aligner fills in.',
+        sent:'Nothing waiting in TikTok.', posted:'No uploaded clips yet.'})[_ttSub]+'</p>';
+    } else list.innerHTML = d.clips.map(ttCard).join('');
+    if (_ttSub==='posted'){
+      var t = {view_count:0,like_count:0,comment_count:0,share_count:0};
+      d.clips.forEach(function(c){ if (c.stats) for (var k in t) t[k]+= c.stats[k]||0; });
+      document.getElementById('tt-totals').innerHTML =
+        '<div class="vs-card"><div class="n">'+d.clips.length+'</div><div class="l">Videos</div></div>'+
+        '<div class="vs-card"><div class="n">'+ttNum(t.view_count)+'</div><div class="l">Views</div></div>'+
+        '<div class="vs-card"><div class="n">'+ttNum(t.like_count)+'</div><div class="l">Likes</div></div>'+
+        '<div class="vs-card"><div class="n">'+ttNum(t.comment_count)+'</div><div class="l">Comments</div></div>'+
+        '<div class="vs-card"><div class="n">'+ttNum(t.share_count)+'</div><div class="l">Shares</div></div>'+
+        '<div class="vs-card" style="display:flex;align-items:center;justify-content:center"><button class="btn btn-g" onclick="ttRefresh()">Refresh stats</button></div>';
+    }
+  }).catch(function(e){ document.getElementById('tt-list').innerHTML = '<p class="adm-hint">'+syEsc(e.message)+'</p>'; });
+}
+function ttCard(c){
+  var head = '<video src="'+c.video+'" '+(c.thumb?'poster="'+c.thumb+'" ':'')+'controls preload="none" playsinline></video>'+
+    '<div class="b"><div class="t">Surah '+ttRef(c)+' · '+syEsc(c.reciter||'')+'</div>'+
+    '<div class="m">'+Math.round(c.duration||0)+' s · '+syEsc(c.style||'')+' background · made '+vsAgo(c.created)+'</div>'+
+    (c.note ? '<div class="note">'+syEsc(c.note)+'</div>' : '');
+  var cap = '<textarea class="inp adm-inp" id="ttcap-'+c.id+'" onchange="ttSaveCap('+c.id+')">'+syEsc(c.caption)+'</textarea>';
+  var copy = '<button class="btn btn-g" onclick="ttCopy('+c.id+')">Copy caption</button>';
+  if (_ttSub==='bank'){
+    return '<div class="tt-card" id="ttk-'+c.id+'">'+head+cap+'<div class="row">'+copy+
+      '<a class="btn btn-g" href="'+c.video+'?dl=1">Download</a>'+
+      (_ttAcct.connected ? '<button class="btn btn-p" onclick="ttSend('+c.id+')">Send to TikTok</button>' : '')+
+      (_ttAcct.connected && _ttAcct.audited ? '<button class="btn btn-p" onclick="ttOpenPost('+c.id+')">Post now</button>' : '')+
+      '<button class="btn btn-g" onclick="ttMarkSent('+c.id+')">I uploaded it</button>'+
+      '<button class="btn btn-g" onclick="ttDel('+c.id+')">Delete</button></div></div></div>';
+  }
+  if (_ttSub==='sent'){
+    return '<div class="tt-card">'+head+cap+'<div class="row">'+copy+'</div>'+
+      '<div class="row"><input class="inp adm-inp" id="ttlink-'+c.id+'" placeholder="Paste the TikTok video link" style="flex:1">'+
+      '<button class="btn btn-p" onclick="ttLink('+c.id+')">Link</button></div>'+
+      '<div class="m">Posted with the caption above? It is found automatically within a few minutes.</div>'+
+      '<div class="row"><button class="btn btn-g" onclick="ttBack('+c.id+')">Back to bank</button></div></div></div>';
+  }
+  var st = c.stats || {};
+  return '<div class="tt-card">'+head+
+    '<div class="tt-stats"><div><b>'+ttNum(st.view_count)+'</b>views</div><div><b>'+ttNum(st.like_count)+'</b>likes</div>'+
+    '<div><b>'+ttNum(st.comment_count)+'</b>comments</div><div><b>'+ttNum(st.share_count)+'</b>shares</div></div>'+
+    '<div class="m">Posted '+(c.posted_at?vsAgo(c.posted_at):'')+(c.stats_at?' · stats '+vsAgo(c.stats_at):' · stats appear once TikTok is connected')+'</div>'+
+    '<div class="row">'+(c.tiktok_url?'<a class="btn btn-g" href="'+syEsc(c.tiktok_url)+'" target="_blank" rel="noopener">Open on TikTok</a>':'')+copy+'</div></div></div>';
+}
+function ttCap(id){ return document.getElementById('ttcap-'+id) ? document.getElementById('ttcap-'+id).value : ''; }
+function ttSaveCap(id){ ttApi('/api/admin/tiktok/clip/'+id,{method:'PATCH',body:{caption:ttCap(id)}}).then(function(){ showToast('Caption saved','ok'); }); }
+function ttCopy(id){
+  var t = ttCap(id);
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function(){ showToast('Caption copied','ok'); })
+    .catch(function(){ var el=document.getElementById('ttcap-'+id); el.select(); document.execCommand('copy'); showToast('Caption copied','ok'); });
+}
+function ttDel(id){
+  if (!confirm('Delete this clip? The same ayat won\'t be used for this reciter again.')) return;
+  ttApi('/api/admin/tiktok/clip/'+id,{method:'DELETE'}).then(ttLoad);
+}
+function ttBack(id){ ttApi('/api/admin/tiktok/clip/'+id,{method:'PATCH',body:{status:'bank'}}).then(ttLoad); }
+function ttMarkSent(id){ ttCopy(id); ttApi('/api/admin/tiktok/clip/'+id,{method:'PATCH',body:{status:'sent',caption:ttCap(id)}}).then(function(){ ttLoad(); showToast('Moved to "In TikTok" — paste the video link there once it is posted','ok'); }); }
+function ttSend(id){
+  var btn = event.target; btn.disabled = true; btn.textContent = 'Sending…';
+  ttApi('/api/admin/tiktok/clip/'+id+'/send',{method:'POST',body:{mode:'inbox',caption:ttCap(id)}})
+    .then(function(){ ttCopy(id); showToast('Sent to your TikTok inbox. Caption copied — open TikTok, paste it and post','ok'); ttLoad(); })
+    .catch(function(e){ showToast(e.message,'err'); btn.disabled=false; btn.textContent='Send to TikTok'; });
+}
+function ttLink(id){
+  ttApi('/api/admin/tiktok/clip/'+id+'/link',{method:'POST',body:{url:document.getElementById('ttlink-'+id).value}})
+    .then(function(){ showToast('Linked — stats will show in Uploaded','ok'); ttLoad(); }).catch(function(e){ showToast(e.message,'err'); });
+}
+function ttRefresh(){ ttApi('/api/admin/tiktok/refresh',{method:'POST',body:{force:true}}).then(ttLoad).catch(function(e){ showToast(e.message,'err'); }); }
+function ttOpenPost(id){
+  _ttClip = id;
+  ttAccount(true).then(function(a){
+    if (a.creator_error) return showToast(a.creator_error,'err');
+    var c = a.creator || {};
+    if (c.can_post === false) return showToast('TikTok says this account can\'t post right now — try later','err');
+    document.getElementById('tt-dlg-who').textContent = 'Posting as '+(c.creator_nickname||a.name||'your account');
+    var sel = document.getElementById('tt-dlg-priv');
+    var names = {PUBLIC_TO_EVERYONE:'Everyone', MUTUAL_FOLLOW_FRIENDS:'Friends', FOLLOWER_OF_CREATOR:'Followers', SELF_ONLY:'Only me'};
+    sel.innerHTML = '<option value="" selected disabled>Choose…</option>' + (c.privacy_level_options||[]).map(function(o){ return '<option value="'+o+'">'+(names[o]||o)+'</option>'; }).join('');
+    ['com','duet','stitch'].forEach(function(k){ var el=document.getElementById('tt-dlg-'+k); el.checked=false; });
+    document.getElementById('tt-dlg-com').disabled = !!c.comment_disabled;
+    document.getElementById('tt-dlg-duet').disabled = !!c.duet_disabled;
+    document.getElementById('tt-dlg-stitch').disabled = !!c.stitch_disabled;
+    document.getElementById('tt-dlg-cap').value = ttCap(id);
+    document.getElementById('tt-dlg-vid').src = '/admin/tiktok/clip/'+id+'.mp4';
+    document.getElementById('tt-modal').style.display = 'flex';
+  });
+}
+function ttClose(){ document.getElementById('tt-modal').style.display='none'; document.getElementById('tt-dlg-vid').pause(); }
+function ttPostNow(){
+  var priv = document.getElementById('tt-dlg-priv').value;
+  if (!priv) return showToast('Choose who can view the video','err');
+  var b = document.getElementById('tt-dlg-go'); b.disabled = true; b.textContent = 'Posting…';
+  ttApi('/api/admin/tiktok/clip/'+_ttClip+'/send',{method:'POST',body:{mode:'direct', privacy:priv, consent:true,
+    caption:document.getElementById('tt-dlg-cap').value, allow_comment:document.getElementById('tt-dlg-com').checked,
+    allow_duet:document.getElementById('tt-dlg-duet').checked, allow_stitch:document.getElementById('tt-dlg-stitch').checked}})
+    .then(function(){ ttClose(); showToast('Posted — TikTok may take a few minutes to process it','ok'); ttLoad(); })
+    .catch(function(e){ showToast(e.message,'err'); })
+    .then(function(){ b.disabled=false; b.textContent='Post'; });
+}
+function ttSet(d){ ttApi('/api/admin/tiktok/settings',{method:'POST',body:d}).then(function(){ showToast('Saved','ok'); return ttAccount(); }); }
+function ttSetup(){
+  ttAccount().then(function(a){
+    var h = '<h4>TikTok account</h4>';
+    if (!a.configured){
+      h += '<p class="adm-hint">Not set up yet. Create a TikTok developer app, then add <code>TIKTOK_CLIENT_KEY</code> and <code>TIKTOK_CLIENT_SECRET</code> to <code>.env</code> and rebuild. Steps: <code>docs/TIKTOK.md</code>.</p>'+
+           '<p class="adm-hint">Redirect URI to register in the TikTok app: <code>'+syEsc(a.redirect_uri)+'</code></p>';
+    } else if (!a.connected){
+      h += '<p class="adm-hint">Redirect URI registered in your TikTok app must be <code>'+syEsc(a.redirect_uri)+'</code></p><a class="btn btn-p" href="/admin/tiktok/connect">Connect TikTok account</a>';
+    } else {
+      h += '<div style="display:flex;gap:10px;align-items:center">'+(a.avatar?'<img src="'+syEsc(a.avatar)+'" style="width:40px;height:40px;border-radius:50%">':'')+
+        '<div><b>'+syEsc(a.name||'Connected')+'</b><div class="adm-hint" style="margin:0">'+syEsc(a.scope)+'</div></div>'+
+        '<button class="btn btn-g" style="margin-left:auto" onclick="ttApi(\'/api/admin/tiktok/disconnect\',{method:\'POST\'}).then(ttSetup)">Disconnect</button></div>';
+    }
+    document.getElementById('tt-acct').innerHTML = h;
+    document.getElementById('tt-auto').value = String(a.auto_per_day||0);
+    document.getElementById('tt-audited').checked = !!a.audited;
+    document.getElementById('tt-scen').textContent = a.scenery+' scenery clips in data/tiktok/scenery. '+
+      (a.pexels ? 'Pexels is set up: free-licence nature footage can be downloaded.' : 'Add PEXELS_API_KEY to .env (free at pexels.com/api) to download nature footage, or copy your own .mp4 files into that folder.');
+    document.getElementById('tt-pexels').disabled = !a.pexels;
+  });
+}
+if (new URLSearchParams(location.search).get('tab')==='tiktok') setTimeout(function(){ admSwitchTab('tiktok'); }, 0);
 
 /* ── Visitors ─────────────────────────────────── */
 var _vsDays = 7, _vsTimer = null;

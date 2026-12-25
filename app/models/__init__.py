@@ -10,3 +10,4 @@ from app.models.video_playlist import VideoPlaylist, VideoPlaylistTrack
 
 from app.models.connect import ConnectDevice, ConnectCommand
 from app.models.page_view import PageView
+from app.models.tiktok_clip import TikTokClip

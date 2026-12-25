@@ -19,6 +19,10 @@ services:
       - SITE_NAME=${SITE_NAME:-Mutma'innah}
       - SITE_URL=${SITE_URL:-https://quran.akdev.uk}
       - CONTACT_EMAIL=${CONTACT_EMAIL:-akdev.uk.projects@gmail.com}
+      # TikTok clips (optional, see docs/TIKTOK.md)
+      - TIKTOK_CLIENT_KEY=${TIKTOK_CLIENT_KEY:-}
+      - TIKTOK_CLIENT_SECRET=${TIKTOK_CLIENT_SECRET:-}
+      - PEXELS_API_KEY=${PEXELS_API_KEY:-}
     volumes:
       # NAS mount on web-vm -> inside container as /music
       - /mnt/nas/quran:/music:ro
