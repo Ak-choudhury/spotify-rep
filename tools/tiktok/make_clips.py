@@ -43,12 +43,15 @@ SITE_URL = os.environ.get("SITE_URL", "https://quran.akdev.uk").rstrip("/")
 SITE_HOST = urllib.parse.urlparse(SITE_URL).hostname or SITE_URL
 
 W, H = 1080, 1920
-SAFE_X = 90                     # TikTok's buttons sit on the right, caption at the bottom
-TEXT_W = W - 2 * SAFE_X - 40
+# TikTok puts its buttons down the right and the caption along the bottom, so the text sits
+# in the lower third, a little left of centre.
+TEXT_CX = 500
+TEXT_W = 800
+TEXT_BOTTOM = H - 520
 MIN_SECS, MAX_SECS, TARGET = 10, 58, 35
 ARABIC = re.compile(r"[\u0621-\u064A\u0671-\u06D3]")
-GOLD, WHITE = (255, 212, 96, 255), (255, 255, 255, 255)
-DIM = (255, 255, 255, 150)
+GOLD, WHITE = (240, 204, 120, 255), (255, 255, 255, 255)
+DIM = (255, 255, 255, 120)
 
 SCHEMA = """CREATE TABLE IF NOT EXISTS tiktok_clip (
     id INTEGER PRIMARY KEY, created_at DATETIME NOT NULL, track_id INTEGER NOT NULL,
@@ -156,13 +159,17 @@ def font_file(name):
 _fonts = {}
 
 
+WEIGHTS = {"inter-light": 340, "inter-medium": 520}
+
+
 def font(name, size):
     k = (name, size)
     if k not in _fonts:
-        f = ImageFont.truetype(font_file(name), size, layout_engine=ImageFont.Layout.RAQM)
-        if name == "inter-var":
+        file = "inter-var" if name in WEIGHTS else name
+        f = ImageFont.truetype(font_file(file), size, layout_engine=ImageFont.Layout.RAQM)
+        if name in WEIGHTS:
             try:
-                f.set_variation_by_axes([650 if size >= 44 else 500])
+                f.set_variation_by_axes([WEIGHTS[name]])
             except Exception:
                 pass
         _fonts[k] = f
@@ -215,110 +222,101 @@ def clean_en(t):
 
 
 class Layout:
-    """Sizes for one ayah, chosen so the Arabic and English both fit."""
+    """Sizes for one ayah, chosen so the Arabic and English both fit the lower third."""
 
     def __init__(self, s, a):
         self.words = ayah_words(s, a) + ["\u06DD" + ar_digits(a)]
         self.en = clean_en(surah(s)["si"][a - 1])
-        for size in (88, 80, 72, 64, 58, 52, 46, 42, 38):
+        for size in (68, 62, 56, 52, 48, 44, 40, 36):
             f = font("amiri-quran", size)
             lines = wrap_ar(self.words, f, TEXT_W)
-            if len(lines) <= 6:
+            if len(lines) <= 4:
                 break
         self.af, self.alines, self.asize = f, lines, size
-        for es in (44, 40, 36, 33, 30, 27, 24):
-            ef = font("inter-var", es)
-            el = wrap_en(self.en, ef, TEXT_W)
-            if len(el) <= 6:
+        for es in (36, 34, 32, 30, 28, 26, 24):
+            ef = font("inter-light", es)
+            el = wrap_en("\u201C" + self.en + "\u201D", ef, TEXT_W)
+            if len(el) <= 5:
                 break
         self.ef, self.elines, self.esize = ef, el, es
+        self.lh = int(self.asize * 1.9)
+        self.eh = int(self.esize * 1.45)
+        self.height = len(self.alines) * self.lh + 36 + len(self.elines) * self.eh
+
+    def top(self):
+        return TEXT_BOTTOM - self.height
 
 
 def static_layer(s, a_from, a_to, reciter):
-    """Shade, site at the top, surah and reciter: the parts that don't change."""
+    """Soft shade behind the text, the site name at the top, surah and reciter under the text."""
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    shade = Image.new("L", (1, H))
-    for y in range(H):                       # darker behind the text, lighter in the middle third
-        v = 0.50 + 0.28 * (1 - min(1, abs(y - H * 0.47) / (H * 0.5)))
-        if y < 360:
-            v = max(v, 0.62 - y / 360 * 0.2)
-        if y > H - 520:
-            v = max(v, 0.5 + (y - (H - 520)) / 520 * 0.3)
-        shade.putpixel((0, y), int(255 * min(0.86, v)))
+    shade = Image.new("L", (1, H), 0)
+    for y in range(H):
+        v = 0.0
+        if y < 330:                                    # top: just enough for the site name
+            v = 0.45 * (1 - y / 330)
+        if y > H * 0.52:                               # lower half: darker towards the text and caption
+            v = max(v, 0.72 * min(1, (y - H * 0.52) / (H * 0.24)))
+        shade.putpixel((0, y), int(255 * v))
     img.putalpha(shade.resize((W, H)))
     d = ImageDraw.Draw(img)
-
-    # the website, at the top
-    f = font("inter-var", 46)
-    tw = f.getlength(SITE_HOST)
-    icon = Image.open(os.path.join(STATIC, "img", "icon-192.png")).convert("RGBA").resize((60, 60), Image.LANCZOS)
-    pill_w = int(tw + 60 + 28 + 64)
-    x0, y0 = (W - pill_w) // 2, 170
-    d.rounded_rectangle((x0, y0, x0 + pill_w, y0 + 92), radius=46, fill=(10, 30, 24, 210),
-                        outline=(47, 185, 138, 255), width=3)
-    img.alpha_composite(icon, (x0 + 26, y0 + 16))
-    d.text((x0 + 26 + 60 + 18, y0 + 46), SITE_HOST, font=f, fill=WHITE, anchor="lm")
-    sf = font("inter-var", 30)
-    d.text((W // 2, y0 + 126), "Full recitation & read-along on the website", font=sf, fill=(255, 255, 255, 200), anchor="mm")
-
-    # surah, ayat and reciter, above TikTok's caption area
+    f = font("inter-medium", 30)
+    d.text((W // 2, 178), SITE_HOST, font=f, fill=(255, 255, 255, 205), anchor="mm")
     m = meta(s)
-    ref = f"{s}:{a_from}" + (f"-{a_to}" if a_to != a_from else "")
-    f1, f2 = font("inter-var", 44), font("inter-var", 34)
-    d.text((W // 2, H - 560), f"Surah {m['tr']} · {ref}", font=f1, fill=WHITE, anchor="mm")
-    d.text((W // 2, H - 505), reciter, font=f2, fill=(255, 255, 255, 215), anchor="mm")
+    ref = f"{s}:{a_from}" + (f"\u2013{a_to}" if a_to != a_from else "")
+    f2 = font("inter-medium", 27)
+    d.text((TEXT_CX, TEXT_BOTTOM + 58), f"{m['tr']} \u00b7 {ref}   \u2014   {reciter}", font=f2,
+           fill=(255, 255, 255, 170), anchor="mm")
     return img
+
+
+def _shadowed(layer, box):
+    """A soft shadow under the text instead of an outline."""
+    x0, y0, x1, y1 = [int(v) for v in box]
+    x0, y0, x1, y1 = max(0, x0 - 30), max(0, y0 - 30), min(W, x1 + 30), min(H, y1 + 30)
+    region = layer.crop((x0, y0, x1, y1))
+    sh = Image.new("RGBA", region.size, (0, 0, 0, 0))
+    sh.putalpha(region.getchannel("A").point(lambda v: int(v * 0.75)).filter(ImageFilter.GaussianBlur(9)))
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    out.alpha_composite(sh, (x0, y0 + 3))
+    out.alpha_composite(layer)
+    return out
 
 
 def ayah_layer(base, lay, hi, done_all=False):
-    """The ayah with word `hi` highlighted (-1: none yet). Words before it are white,
-    after it dimmed; done_all lights everything (ayah-level timing only)."""
-    img = base.copy()
-    d = ImageDraw.Draw(img)
+    """The ayah with word `hi` lit (-1: none yet): recited words white, the current one gold,
+    the rest softly dimmed. done_all lights everything (ayah-level timing only)."""
+    txt = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(txt)
     f = lay.af
-    lh = int(lay.asize * 1.75)
-    eh = int(lay.esize * 1.35)
-    block = len(lay.alines) * lh + 90 + len(lay.elines) * eh
-    top = int(H * 0.50 - block / 2)
     sp = ar_len(f, " ")
-    y = top
+    top = y = lay.top()
     for line in lay.alines:
         widths = [ar_len(f, lay.words[i]) for i in line]
         total = sum(widths) + sp * (len(line) - 1)
-        x = W / 2 + total / 2                         # right to left
+        x = TEXT_CX + total / 2                       # right to left
         for i, w in zip(line, widths):
-            if done_all:
+            if i == len(lay.words) - 1:
+                col = (232, 199, 122, 200)            # the ayah number
+            elif done_all or i < hi:
                 col = WHITE
             elif i == hi:
                 col = GOLD
-            elif i < hi:
-                col = WHITE
             else:
                 col = DIM
-            if i == len(lay.words) - 1:               # the ayah number
-                col = (231, 199, 122, 220)
-            d.text((x - w, y), lay.words[i], font=f, fill=col, direction="rtl", language="ar",
-                   stroke_width=2, stroke_fill=(0, 0, 0, 110))
+            d.text((x - w, y), lay.words[i], font=f, fill=col, direction="rtl", language="ar")
             x -= w + sp
-        y += lh
-    y += 90
+        y += lay.lh
+    y += 36
     for line in lay.elines:
-        d.text((W // 2, y), line, font=lay.ef, fill=(255, 255, 255, 230), anchor="ma",
-               stroke_width=1, stroke_fill=(0, 0, 0, 120))
-        y += eh
+        d.text((TEXT_CX, y), line, font=lay.ef, fill=(255, 255, 255, 225), anchor="ma")
+        y += lay.eh
+    img = base.copy()
+    img.alpha_composite(_shadowed(txt, (TEXT_CX - TEXT_W / 2, top, TEXT_CX + TEXT_W / 2, y)))
     return img
 
 
-def progress(img, frac):
-    d = ImageDraw.Draw(img)
-    y = H - 450
-    d.rounded_rectangle((SAFE_X + 60, y, W - SAFE_X - 60, y + 8), radius=4, fill=(255, 255, 255, 70))
-    x1 = SAFE_X + 60 + int((W - 2 * SAFE_X - 120) * max(0, min(1, frac)))
-    if x1 > SAFE_X + 64:
-        d.rounded_rectangle((SAFE_X + 60, y, x1, y + 8), radius=4, fill=(47, 185, 138, 255))
 
-
-# ── backgrounds ─────────────────────────────────────────────────────────
 def norm_name(s):
     s = re.split(r"\s+[l|]\s+|\|", s or "")[0]          # "Name l الاسم" → "Name"
     return re.sub(r"[^a-z\u0621-\u064A]", "", s.lower())
@@ -336,8 +334,9 @@ def scenery_files():
     return [os.path.join(SCENERY, f) for f in os.listdir(SCENERY) if f.lower().endswith((".mp4", ".mov", ".webm"))]
 
 
-PEXELS_QUERIES = ["clouds sky", "mountains", "ocean waves", "rain window", "desert dunes", "forest mist",
-                  "night sky stars", "sunset", "waterfall", "snow mountains", "river", "fog trees"]
+PEXELS_QUERIES = ["kaaba mecca", "masjid al haram", "mecca night", "madinah mosque", "mosque", "mosque night",
+                  "london skyline night", "new york skyline night", "dubai skyline night", "istanbul mosque",
+                  "city night aerial", "mosque sunset"]
 
 
 def fetch_pexels(n=12):
@@ -378,37 +377,98 @@ def fetch_pexels(n=12):
             break                                    # one per search, for variety
 
 
-def background_input(conn, row, style, dur):
-    """ffmpeg input args + filter for the background, and the style actually used."""
+_sources = None
+
+
+def source_of(path):
+    """The download's source id (yt:…, mp3quran:…) stored in the file's tags, cached."""
+    global _sources
+    cache = os.path.join(OUT, "sources.json")
+    if _sources is None:
+        try:
+            _sources = json.load(open(cache))
+        except Exception:
+            _sources = {}
+    try:
+        mt = int(os.path.getmtime(path))
+    except OSError:
+        return None
+    hit = _sources.get(path)
+    if hit and hit[0] == mt:
+        return hit[1]
+    src = None
+    try:
+        from mutagen import File
+        f = File(path)
+        if f is not None and f.tags is not None:
+            if path.lower().endswith(".mp3"):
+                vals = [" ".join(map(str, fr.text)) for fr in f.tags.getall("COMM")]
+            else:
+                v = f.tags.get("\xa9cmt") or []
+                vals = [str(x) for x in (v if isinstance(v, list) else [v])]
+            for v in vals:
+                m = re.search(r"\b((?:yt|mp3quran|ia|url):\S+)", v)
+                if m:
+                    src = m.group(1); break
+    except Exception:
+        pass
+    _sources[path] = [mt, src]
+    return src
+
+
+def save_sources():
+    if _sources is not None:
+        try:
+            json.dump(_sources, open(os.path.join(OUT, "sources.json"), "w"))
+        except OSError:
+            pass
+
+
+_video_by_source = None
+
+
+def paired_video(conn, row):
+    """The video of this very recording (same YouTube upload), so its picture is in sync with the
+    audio's ayah timings: the reciter on screen, lips matching the highlighted words."""
+    global _video_by_source
+    if _video_by_source is None:
+        _video_by_source = {}
+        for r in conn.execute("SELECT file_path FROM track WHERE media_type = 'video'"):
+            if os.path.exists(r["file_path"]):
+                src = source_of(r["file_path"])
+                if src:
+                    _video_by_source[src] = r["file_path"]
+        save_sources()
+    src = source_of(row["file_path"])
+    return _video_by_source.get(src) if src else None
+
+
+def background_input(conn, row, style, dur, start=0.0):
+    """ffmpeg input args + filter for the background, the style used, and whether the
+    background is the recording itself (then its own audio is used too)."""
     cover = (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-             f"setsar=1,fps=30,eq=saturation=0.92")
-    vids = reciter_videos(conn, row["artist"]) if style in ("reciter", "any") else []
-    scen = scenery_files() if style in ("scenery", "any") else []
-    pick = None
-    if style == "any":
-        pool = [("reciter", v) for v in vids] + [("scenery", s) for s in scen]
-        if vids and scen:                            # half and half
-            pool = [p for p in pool if p[0] == random.choice(["reciter", "scenery"])]
-        pick = random.choice(pool) if pool else None
-    elif vids:
-        pick = ("reciter", random.choice(vids))
-    elif scen:
-        pick = ("scenery", random.choice(scen))
+             f"setsar=1,fps=30,eq=saturation=0.95:brightness=-0.03")
+    if style in ("reciter", "any"):
+        v = paired_video(conn, row)
+        if v:
+            return (["-ss", f"{max(0, start - 0.15):.3f}", "-t", f"{dur:.3f}", "-i", v], cover, "reciter", v)
+    scen = scenery_files()
+    pick = ("scenery", random.choice(scen)) if scen else None
     if pick:
         kind, path = pick
         total = probe_duration(path)
         if total > dur + 2:
             off = random.uniform(min(5, total - dur - 1), max(min(5, total - dur - 1), total - dur - 1))
-            return ["-ss", f"{off:.2f}", "-t", f"{dur:.2f}", "-i", path], cover, kind
+            return ["-ss", f"{off:.2f}", "-t", f"{dur:.2f}", "-i", path], cover, kind, None
         if total > 3:                                # short footage: loop it
-            return ["-stream_loop", "-1", "-t", f"{dur:.2f}", "-i", path], cover, kind
+            return ["-stream_loop", "-1", "-t", f"{dur:.2f}", "-i", path], cover, kind, None
     # nothing to show: the recitation's picture, blurred, slowly zooming
     img = row["thumbnail_path"] if row["thumbnail_path"] and os.path.exists(row["thumbnail_path"]) \
         else os.path.join(STATIC, "img", "icon-512.png")
     zoom = (f"scale=1600:-2,boxblur=20:2,scale={W * 2}:{H * 2}:force_original_aspect_ratio=increase,"
             f"crop={W * 2}:{H * 2},zoompan=z='min(zoom+0.0006,1.25)':d={int(dur * 30) + 30}:s={W}x{H}:fps=30,"
             f"eq=brightness=-0.08")
-    return ["-loop", "1", "-t", f"{dur:.2f}", "-i", img], zoom, "still"
+    return ["-loop", "1", "-t", f"{dur:.2f}", "-i", img], zoom, "still", None
 
 
 # ── one clip ────────────────────────────────────────────────────────────
@@ -434,7 +494,19 @@ def caption(s, a_from, a_to, reciter, share_id):
             f"Full recitation with read-along: {link}\n\n{hashtags(s, reciter)}")
 
 
-def make_clip(conn, row, seg, style, dry=False):
+def blend_frames(work, a, b, n0, base, steps=4, step=0.05):
+    """Between two ayat: the old one fades out, then the new one fades in."""
+    ia, ib = Image.open(a), Image.open(b)
+    out = []
+    for k, (x, y, f) in enumerate([(ia, base, (i + 1) / (steps + 1)) for i in range(steps)] +
+                                  [(base, ib, (i + 1) / (steps + 1)) for i in range(steps)]):
+        p = os.path.join(work, f"x{n0:04d}_{k}.png")
+        Image.blend(x, y, f).save(p, compress_level=1)
+        out.append((p, step))
+    return out
+
+
+def make_clip(conn, row, seg, style, dry=False, sample=False):
     start, end, run = seg
     s, a_from, a_to = run[0][0], run[0][1], run[-1][1]
     reciter = re.split(r"\s+[l|]\s+", row["artist"] or "")[0].strip() or "Unknown reciter"
@@ -452,6 +524,7 @@ def make_clip(conn, row, seg, style, dry=False):
         n = 0
         for (sj, aj, tj, tend, wtimes) in run:
             lay = Layout(sj, aj)
+            first_of_ayah = len(frames)
             nw = len(lay.words) - 1                  # without the ayah number
             times = None
             if wtimes and len(wtimes) == nw and sum(1 for x in wtimes if x is not None) >= nw * 0.6:
@@ -468,10 +541,15 @@ def make_clip(conn, row, seg, style, dry=False):
                 t_next = states[k + 1][0] if k + 1 < len(states) else tend
                 secs = max(0.04, t_next - t)
                 img = ayah_layer(base, lay, hi, all_)
-                progress(img, (t - start) / (end - start))
                 p = os.path.join(work, f"f{n:04d}.png")
                 img.save(p, compress_level=1)
                 frames.append((p, secs)); n += 1
+            if first_of_ayah > 0 and frames[first_of_ayah - 1][1] > 0.6:
+                # fade from the last ayah into this one, taken out of the previous ayah's tail
+                prev, ps = frames[first_of_ayah - 1]
+                fade = blend_frames(work, prev, frames[first_of_ayah][0], n, base)
+                frames[first_of_ayah - 1] = (prev, ps - sum(x[1] for x in fade))
+                frames[first_of_ayah:first_of_ayah] = fade
         # a short tail so the last word stays a moment
         frames[-1] = (frames[-1][0], frames[-1][1] + 0.6)
         with open(os.path.join(work, "ov.txt"), "w") as fo:
@@ -480,17 +558,18 @@ def make_clip(conn, row, seg, style, dry=False):
                 fo.write(f"file '{p}'\nduration {secs:.3f}\n")
             fo.write(f"file '{frames[-1][0]}'\n")
 
-        bg_in, bg_vf, used = background_input(conn, row, style, dur)
+        bg_in, bg_vf, used, own = background_input(conn, row, style, dur, start)
+        audio_in = [] if own else ["-ss", f"{max(0, start - 0.15):.3f}", "-t", f"{dur:.3f}", "-i", row["file_path"]]
+        a_map = "0:a" if own else "2:a"
         fade_out = max(0, dur - 0.7)
         cid = hashlib.sha1(f"{row['id']}-{ref}-{time.time()}".encode()).hexdigest()[:10]
-        out = os.path.join(CLIPS, f"{cid}.mp4")
+        out = os.path.join(OUT, "sample.mp4") if sample else os.path.join(CLIPS, f"{cid}.mp4")
         cmd = (["nice", "-n", "15", "ffmpeg", "-hide_banner", "-loglevel", "error", "-y"] + bg_in +
-               ["-f", "concat", "-safe", "0", "-i", os.path.join(work, "ov.txt"),
-                "-ss", f"{max(0, start - 0.15):.3f}", "-t", f"{dur:.3f}", "-i", row["file_path"],
-                "-filter_complex",
+               ["-f", "concat", "-safe", "0", "-i", os.path.join(work, "ov.txt")] + audio_in +
+               ["-filter_complex",
                 f"[0:v]{bg_vf}[bg];[1:v]fps=30,format=rgba[ov];[bg][ov]overlay=0:0:format=auto,"
                 f"fade=t=in:st=0:d=0.4,fade=t=out:st={fade_out:.2f}:d=0.6,format=yuv420p[v];"
-                f"[2:a]afade=t=in:st=0:d=0.25,afade=t=out:st={fade_out:.2f}:d=0.6,"
+                f"[{a_map}]afade=t=in:st=0:d=0.25,afade=t=out:st={fade_out:.2f}:d=0.6,"
                 f"loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[a]",
                 "-map", "[v]", "-map", "[a]", "-t", f"{dur:.3f}",
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-profile:v", "high",
@@ -500,9 +579,12 @@ def make_clip(conn, row, seg, style, dry=False):
             print("  ffmpeg failed:", r.stderr[-800:])
             return None
         thumb = out[:-4] + ".jpg"
-        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{min(2.0, dur / 3):.2f}",
-                        "-i", out, "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "4", thumb])
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{min(4.0, dur / 3):.2f}",
+                        "-i", out, "-frames:v", "1"] + ([] if sample else ["-vf", "scale=360:-2"]) + ["-q:v", "3", thumb])
         cap = caption(s, a_from, a_to, reciter, row["share_id"])
+        if sample:
+            print(f"  → sample: {out} and sample.jpg ({used} background)\n\n{cap}", flush=True)
+            return out
         conn.execute("""INSERT INTO tiktok_clip (created_at, track_id, surah, ayah_from, ayah_to, reciter, style,
                         file, thumb, duration, caption, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,'bank')""",
                      (datetime.now(timezone.utc).replace(tzinfo=None).isoformat(" "), row["id"], s, a_from, a_to, reciter, used,
@@ -524,7 +606,11 @@ def main():
     ap.add_argument("--track", type=int)
     ap.add_argument("--pexels", action="store_true", help="download free scenery first (PEXELS_API_KEY)")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--sample", action="store_true",
+                    help="make one clip to data/tiktok/sample.mp4 (+ sample.jpg) to check the look; not added to the bank")
     args = ap.parse_args()
+    if args.sample:
+        args.count = 1
 
     lock = os.path.join(OUT, ".making")
     os.makedirs(OUT, exist_ok=True)
@@ -548,6 +634,10 @@ def main():
         random.shuffle(pool)
         # different reciters first, ones not used lately before the rest
         pool.sort(key=lambda p: recent.count(re.split(r"\s+[l|]\s+", p[0]["artist"] or "")[0].strip()))
+        if args.style != "scenery":                  # recordings we have the video of come first
+            pool.sort(key=lambda p: paired_video(conn, p[0]) is None)
+            if args.style == "reciter":
+                pool = [p for p in pool if paired_video(conn, p[0])] or pool
         seen = set()
         for row, segs in pool:
             if made >= args.count:
@@ -555,7 +645,7 @@ def main():
             if row["artist"] in seen and len(pool) > args.count:
                 continue
             seg = min(random.sample(segs, min(6, len(segs))), key=lambda sg: abs((sg[1] - sg[0]) - 28))
-            if make_clip(conn, row, seg, args.style, args.dry_run) or args.dry_run:
+            if make_clip(conn, row, seg, args.style, args.dry_run, args.sample) or args.dry_run:
                 made += 1; seen.add(row["artist"])
         print(f"Made {made} clip(s).")
         return 0
