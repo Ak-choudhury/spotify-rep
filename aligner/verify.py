@@ -25,9 +25,10 @@ import time
 import align
 
 REPORT = os.path.join(os.path.dirname(align.DB_PATH), "fetch", "audio_check.json")
-QURAN_AT, NOT_BELOW = 0.45, 0.30      # share of what was heard that follows one passage of the Qur'an
+QURAN_AT, NOT_BELOW = 0.45, 0.20      # share of what was heard that follows one passage of the Qur'an
 WINDOW = 25.0                          # seconds per sample
-VERSION = 2                            # results from older versions get checked again
+VERSION = 3                            # results from older versions get checked again
+MIN_WORDS = 15                         # fewer words than this in a sample = it didn't hear properly
 LANG_MODEL = os.getenv("VERIFY_LANG_MODEL", "small")
 
 _index = None
@@ -67,7 +68,22 @@ def quran_share(words):
     return len(near) / len(grams)
 
 
-def check(path):
+def _hear(model, piece):
+    """Recognised words in a sample. The voice detector drops some echoey mosque and broadcast
+    audio entirely, so when it leaves too little, listen again without it (as the aligner does)."""
+    best = []
+    for vad in (True, False):
+        segs, _ = model.transcribe(piece, language="ar", task="transcribe", beam_size=1, vad_filter=vad,
+                                   condition_on_previous_text=False)
+        words = [w for seg in segs for w in align.norm(seg.text)]
+        if len(words) > len(best):
+            best = words
+        if len(best) >= MIN_WORDS:
+            break
+    return best
+
+
+def check(path, debug=False):
     from faster_whisper.audio import decode_audio
     audio = decode_audio(path, sampling_rate=16000)
     secs = len(audio) / 16000
@@ -78,45 +94,52 @@ def check(path):
     n = max(3, min(8, int(secs // 150) + 1))
     span = max(0.0, secs - WINDOW)
     starts = sorted({round(span * (0.05 + 0.9 * k / (n - 1)), 1) for k in range(n)}) if span else [0.0]
-    model = align._load_model()                    # the Qur'an model
-    lang = None
+    quran_model = align._load_model()              # the Qur'an model
+    general = None
     try:
-        lang = align._load_model(LANG_MODEL)
+        general = align._load_model(LANG_MODEL)    # a general model: second opinion + language
     except Exception as e:
-        print("  (language check unavailable:", e, ")", flush=True)
-    shares, arabic = [], []
+        print("  (second model unavailable:", e, ")", flush=True)
+    shares, arabic, heard = [], [], 0
     for s in starts:
         piece = audio[int(s * 16000):int((s + WINDOW) * 16000)]
         if len(piece) < 16000 * 5:
             continue
-        segs, _ = model.transcribe(piece, language="ar", task="transcribe", beam_size=1, vad_filter=True,
-                                   condition_on_previous_text=False)
-        words = [w for seg in segs for w in align.norm(seg.text)]
-        sh = quran_share(words)
+        w1 = _hear(quran_model, piece)
+        sh = quran_share(w1)
+        w2 = []
+        if general is not None and (sh is None or sh < QURAN_AT):
+            w2 = _hear(general, piece)              # only ask it when the Qur'an model wasn't sure
+            sh2 = quran_share(w2)
+            if sh2 is not None and (sh is None or sh2 > sh):
+                sh = sh2
+        if max(len(w1), len(w2)) >= MIN_WORDS:
+            heard += 1
         if sh is not None:
             shares.append(sh)
-        if lang is not None:
+        if general is not None:
             try:
-                code, prob, _ = lang.detect_language(piece)
+                code, prob, _ = general.detect_language(piece)
                 arabic.append(code == "ar" and prob > 0.4)
             except Exception:
                 pass
+        if debug:
+            print(f"    {s:7.0f}s  quran-model {len(w1):3d} words  general {len(w2):3d}  share {sh}  "
+                  f"{' '.join(w1[:10])}", flush=True)
     # Judge by where recitation is happening: the second-best sample (the best one alone
     # could be a quoted ayah in a talk). A dua or lecture stays low in every sample.
     ranked = sorted(shares, reverse=True)
     score = round(ranked[1] if len(ranked) > 2 else ranked[-1], 3) if ranked else None
     is_ar = (sum(arabic) / len(arabic) >= 0.5) if arabic else None
-    if score is None:
-        verdict = "unsure"                         # silence or music: leave it to the other checks
-    elif is_ar is False and score < QURAN_AT:
-        verdict = "not quran"                      # not Arabic speech (talk, reaction, news…)
-    elif score >= QURAN_AT:
+    if score is not None and score >= QURAN_AT:
         verdict = "quran"
-    elif score < NOT_BELOW:
-        verdict = "not quran"
+    elif is_ar is False and (score is None or score < NOT_BELOW):
+        verdict = "not quran"                      # clearly not Arabic speech (talk, reaction, news…)
+    elif score is not None and score < NOT_BELOW and heard >= 3:
+        verdict = "not quran"                      # plenty of clear Arabic speech, none of it Qur'an
     else:
-        verdict = "unsure"
-    return {"score": score, "arabic": is_ar, "verdict": verdict}
+        verdict = "unsure"                         # not enough to go on: leave it alone
+    return {"score": score, "arabic": is_ar, "heard": heard, "verdict": verdict}
 
 
 def main():
@@ -124,6 +147,7 @@ def main():
     ap.add_argument("--all", action="store_true", help="every file, not just videos and audio from YouTube")
     ap.add_argument("--show", action="store_true", help="list the results so far")
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--file", help="check files whose name contains this, showing each sample (to test)")
     args = ap.parse_args()
 
     os.makedirs(os.path.dirname(REPORT), exist_ok=True)
@@ -159,13 +183,15 @@ def main():
     todo = [p for p in files if rep.get(p, {}).get("mtime") != int(os.path.getmtime(p))
             or (rep[p].get("verdict") != "quran" and rep[p].get("v") != VERSION)]
     todo.sort(key=lambda p: (not p.startswith("/music/videos/"), p))
+    if args.file:
+        todo = [p for p in files if args.file.lower() in os.path.basename(p).lower()]
     if args.limit:
         todo = todo[:args.limit]
     print(f"Checking {len(todo)} files ({len(files) - len(todo)} already done)", flush=True)
     t0 = time.time()
     for i, p in enumerate(todo, 1):
         try:
-            r = check(p)
+            r = check(p, debug=bool(args.file))
         except Exception as e:
             r = {"score": None, "arabic": None, "verdict": "unsure", "error": str(e)[:200]}
         r["mtime"] = int(os.path.getmtime(p))
