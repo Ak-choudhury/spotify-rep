@@ -571,7 +571,7 @@ function ttShow(sub){
 function ttPoll(){
   ttApi('/api/admin/tiktok/log').then(function(d){
     var el = document.getElementById('tt-making'), lg = document.getElementById('tt-log');
-    el.textContent = d.making ? 'Making clips… (about 30–60 s each)' : '';
+    el.textContent = d.making ? 'Making clips… (a few minutes each)' : '';
     lg.style.display = (d.making || lg.dataset.show) && d.log ? '' : 'none';
     lg.textContent = d.log; lg.scrollTop = lg.scrollHeight;
     if (lg.dataset.wasMaking && !d.making && _ttSub==='bank') ttLoad();

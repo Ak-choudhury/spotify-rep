@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make vertical (9:16) TikTok clips from recitations that are synced word by word.
 
-Each clip: a few ayat (10–58 s) of one reciter, over footage of that reciter or over
+Each clip: a few ayat (about 1:00–1:15) of one reciter, over footage of that reciter or over
 scenery, with the Arabic highlighted word by word as it is recited, the English meaning,
 surah / ayah / reciter, and the website at the top. Finished clips go into the "bank"
 (table tiktok_clip) where the admin panel shows them for posting.
@@ -49,9 +49,11 @@ W, H = 1920, 1080                 # 16:9, the reciter on the right and the text 
 TEXT_W = 1500                     # text runs along the bottom, centred
 BOTTOM = 96                       # space under it for the reciter / surah line
 EN_FONT = os.environ.get("CLIP_EN_FONT", "cinzel")      # or "cormorant"
-MIN_SECS, MAX_SECS, TARGET = 10, 58, 35
+MIN_SECS, MAX_SECS, TARGET = 50, 78, 75   # clips of about 1:00 to 1:15
+IDEAL = 67
 MAX_PAUSE = 12                    # seconds from the last word to the next ayah
 ARABIC = re.compile(r"[\u0621-\u064A\u0671-\u06D3]")
+MAX_LOOKS = 15                    # videos to check for a clean one before using scenery
 GOLD, WHITE = (226, 190, 118, 255), (255, 255, 255, 255)
 CREAM = (238, 224, 194, 255)
 
@@ -354,7 +356,7 @@ PEXELS_QUERIES = ["kaaba mecca", "masjid al haram", "mecca night", "madinah mosq
                   "city night aerial", "mosque sunset"]
 
 
-def fetch_pexels(n=12):
+def fetch_pexels(n=24):
     key = os.environ.get("PEXELS_API_KEY")
     if not key:
         print("Set PEXELS_API_KEY in .env (free from pexels.com/api) to download scenery.")
@@ -364,16 +366,17 @@ def fetch_pexels(n=12):
     got = 0
     for q in random.sample(PEXELS_QUERIES, len(PEXELS_QUERIES)):
         url = "https://api.pexels.com/videos/search?" + urllib.parse.urlencode(
-            {"query": q, "orientation": "portrait", "size": "medium", "per_page": 10})
+            {"query": q, "orientation": "landscape", "size": "medium", "per_page": 15})
         try:
             req = urllib.request.Request(url, headers={"Authorization": key, "User-Agent": "quran-clips"})
             data = json.load(urllib.request.urlopen(req, timeout=30))
         except Exception as e:
             print("Pexels:", e); continue
+        taken = 0
         for v in data.get("videos", []):
             if str(v["id"]) in have or v.get("duration", 0) < 12:
                 continue
-            files = [f for f in v["video_files"] if f.get("width") and f["width"] <= 1440 and f.get("height", 0) > f["width"]]
+            files = [f for f in v["video_files"] if 1280 <= (f.get("width") or 0) <= 1920 and f["width"] > (f.get("height") or 0)]
             if not files:
                 continue
             f = max(files, key=lambda x: x["width"])
@@ -389,7 +392,9 @@ def fetch_pexels(n=12):
                 print("  download failed:", e)
             if got >= n:
                 return
-            break                                    # one per search, for variety
+            taken += 1
+            if taken >= 2:                           # two per search, for variety
+                break
 
 
 _sources = None
@@ -479,33 +484,99 @@ def really_moves(path, start, end):
     return moving >= 2
 
 
-def background_input(conn, row, style, dur, start=0.0):
-    """ffmpeg input args + filter for the background, the style used, and whether the
-    background is the recording itself (then its own audio is used too)."""
-    cover = (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps=30,"
+_marked = None
+
+
+def has_marks(path, start, end):
+    """True if this part of the video has writing or a logo burned in (subtitles, a channel's
+    name). Such videos are somebody's finished edit, so they are left alone, not covered up."""
+    global _marked
+    cache = os.path.join(OUT, "marked.json")
+    if _marked is None:
+        try:
+            _marked = json.load(open(cache))
+        except Exception:
+            _marked = {}
+    mt = int(os.path.getmtime(path))
+    if _marked.get(path) == mt:
+        return True
+    import numpy as np
+    work = tempfile.mkdtemp(prefix="marks-")
+    try:
+        shots, reads = [], []
+        for k in range(6):
+            f = os.path.join(work, f"{k}.png")
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", f"{start + (end - start) * (k + .5) / 6:.2f}",
+                            "-i", path, "-frames:v", "1", "-vf", "scale=1600:-2", f], capture_output=True)
+            if not os.path.exists(f):
+                continue
+            shots.append(np.asarray(Image.open(f).convert("L").resize((480, 270)), dtype=np.int16))
+            words = set()
+            for lang in ("eng", "ara"):
+                r = subprocess.run(["tesseract", f, "-", "-l", lang, "--psm", "11", "tsv"],
+                                   capture_output=True, text=True)
+                if r.returncode:
+                    raise RuntimeError("tesseract: " + r.stderr[-200:])
+                for line in r.stdout.splitlines()[1:]:
+                    c = line.split("\t")
+                    w = re.sub(r"[^A-Za-z\u0621-\u064A]", "", c[-1]) if len(c) == 12 else ""
+                    if len(w) >= 3 and float(c[10]) >= 60:
+                        words.add(w.lower())
+            reads.append(words)
+        if len(shots) < 3:
+            return True                                  # unreadable: don't use it
+        seen = [w for r in reads for w in r]
+        text = sum(1 for r in reads if len(r) >= 2) >= 2 or any(seen.count(w) >= 3 for w in set(seen))
+        # a logo without readable writing: a small patch that never changes while the scene does
+        a = np.stack(shots)
+        still = (a.max(0) - a.min(0)) < 16
+        m = a.mean(0)
+        edge = np.maximum(np.abs(np.diff(m, axis=0, prepend=m[:1])), np.abs(np.diff(m, axis=1, prepend=m[:, :1]))) > 22
+        logo = still.mean() < 0.35 and (still & edge)[:, :].sum() > 60
+        if text or logo:
+            _marked[path] = mt
+            json.dump(_marked, open(cache, "w"))
+        return bool(text or logo)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+SHOT = 11.0                       # seconds of each scenery shot
+
+
+def background_input(video, dur, start=0.0):
+    """(ffmpeg inputs, how many, filter ending in [bg], style name). `video` is the recording's
+    own clean footage; without it, a sequence of scenery shots that dissolve into each other."""
+    grade = (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps=30,"
              f"eq=saturation=0.78:contrast=1.06:brightness=-0.02,"
-             f"colorbalance=rs=0.06:gs=0.02:bs=-0.06:rm=0.05:gm=0.01:bm=-0.05,vignette=PI/5")
-    if style in ("reciter", "any"):
-        v = paired_video(conn, row)
-        if v:
-            return (["-ss", f"{max(0, start - 0.15):.3f}", "-t", f"{dur:.3f}", "-i", v], cover, "reciter", v)
-    scen = scenery_files()
-    pick = ("scenery", random.choice(scen)) if scen else None
-    if pick:
-        kind, path = pick
-        total = probe_duration(path)
-        if total > dur + 2:
-            off = random.uniform(min(5, total - dur - 1), max(min(5, total - dur - 1), total - dur - 1))
-            return ["-ss", f"{off:.2f}", "-t", f"{dur:.2f}", "-i", path], cover, kind, None
-        if total > 3:                                # short footage: loop it
-            return ["-stream_loop", "-1", "-t", f"{dur:.2f}", "-i", path], cover, kind, None
-    # nothing to show: the recitation's picture, blurred, slowly zooming
-    img = row["thumbnail_path"] if row["thumbnail_path"] and os.path.exists(row["thumbnail_path"]) \
-        else os.path.join(STATIC, "img", "icon-512.png")
-    zoom = (f"scale=1600:-2,boxblur=20:2,scale={W * 2}:{H * 2}:force_original_aspect_ratio=increase,"
-            f"crop={W * 2}:{H * 2},zoompan=z='min(zoom+0.0006,1.25)':d={int(dur * 30) + 30}:s={W}x{H}:fps=30,"
-            f"eq=brightness=-0.08")
-    return ["-loop", "1", "-t", f"{dur:.2f}", "-i", img], zoom, "still", None
+             f"colorbalance=rs=0.06:gs=0.02:bs=-0.06:rm=0.05:gm=0.01:bm=-0.05")
+    if video:
+        return (["-ss", f"{max(0, start - 0.15):.3f}", "-t", f"{dur:.3f}", "-i", video], 1,
+                f"[0:v]{grade},vignette=PI/5[bg]", "reciter")
+    files = scenery_files()
+    if not files:
+        return None
+    n = max(1, int(-(-(dur - 1) // (SHOT - 1))))      # shots needed, with 1 s dissolves
+    order = []
+    while len(order) < n:
+        more = random.sample(files, len(files))
+        if order and len(more) > 1 and more[0] == order[-1]:
+            more.append(more.pop(0))
+        order += more
+    inputs, graph = [], []
+    for k, f in enumerate(order[:n]):
+        total = probe_duration(f)
+        if total > SHOT + 1:
+            inputs += ["-ss", f"{random.uniform(0, total - SHOT - 0.5):.2f}", "-t", str(SHOT), "-i", f]
+        else:
+            inputs += ["-stream_loop", "-1", "-t", str(SHOT), "-i", f]
+        graph.append(f"[{k}:v]{grade},settb=AVTB,setpts=PTS-STARTPTS,format=yuv420p[s{k}]")
+    last = "s0"
+    for k in range(1, n):
+        graph.append(f"[{last}][s{k}]xfade=transition=fade:duration=1:offset={k * (SHOT - 1):.2f}[x{k}]")
+        last = f"x{k}"
+    graph.append(f"[{last}]vignette=PI/5[bg]")
+    return inputs, n, ";".join(graph), "scenery"
 
 
 # ── one clip ────────────────────────────────────────────────────────────
@@ -543,7 +614,7 @@ def blend_frames(work, a, b, n0, base, steps=4, step=0.05):
     return out
 
 
-def make_clip(conn, row, seg, style, dry=False, sample=False):
+def make_clip(conn, row, seg, video, dry=False, sample=False):
     start, end, run = seg
     s, a_from, a_to = run[0][0], run[0][1], run[-1][1]
     reciter = known_reciter(row["artist"] or "") or known_reciter(row["name"] or "")   # proper spelling
@@ -596,21 +667,21 @@ def make_clip(conn, row, seg, style, dry=False, sample=False):
                 fo.write(f"file '{p}'\nduration {secs:.3f}\n")
             fo.write(f"file '{frames[-1][0]}'\n")
 
-        bg_in, bg_vf, used, own = background_input(conn, row, style, dur, start)
-        audio_in = [] if own else ["-ss", f"{max(0, start - 0.15):.3f}", "-t", f"{dur:.3f}", "-i", row["file_path"]]
-        a_map = "0:a" if own else "2:a"
+        bg_in, n_bg, bg_graph, used = background_input(video, dur, start)
+        audio_in = [] if video else ["-ss", f"{max(0, start - 0.15):.3f}", "-t", f"{dur:.3f}", "-i", row["file_path"]]
+        a_map = "0:a" if video else f"{n_bg + 1}:a"
         fade_out = max(0, dur - 0.7)
         cid = hashlib.sha1(f"{row['id']}-{ref}-{time.time()}".encode()).hexdigest()[:10]
         out = os.path.join(OUT, "sample.mp4") if sample else os.path.join(CLIPS, f"{cid}.mp4")
         cmd = (["nice", "-n", "15", "ffmpeg", "-hide_banner", "-loglevel", "error", "-y"] + bg_in +
                ["-f", "concat", "-safe", "0", "-i", os.path.join(work, "ov.txt")] + audio_in +
                ["-filter_complex",
-                f"[0:v]{bg_vf}[bg];[1:v]fps=30,format=rgba[ov];[bg][ov]overlay=0:0:format=auto,"
+                f"{bg_graph};[{n_bg}:v]fps=30,format=rgba[ov];[bg][ov]overlay=0:0:format=auto,"
                 f"fade=t=in:st=0:d=0.4,fade=t=out:st={fade_out:.2f}:d=0.6,format=yuv420p[v];"
                 f"[{a_map}]afade=t=in:st=0:d=0.25,afade=t=out:st={fade_out:.2f}:d=0.6,"
                 f"loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[a]",
                 "-map", "[v]", "-map", "[a]", "-t", f"{dur:.3f}",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-profile:v", "high",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-maxrate", "5M", "-bufsize", "10M", "-profile:v", "high",
                 "-threads", "2", "-r", "30", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", out])
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode != 0 or not os.path.exists(out):
@@ -676,25 +747,36 @@ def main():
             pool.sort(key=lambda p: paired_video(conn, p[0]) is None)
             if args.style == "reciter":
                 pool = [p for p in pool if paired_video(conn, p[0])] or pool
-        seen = set()
-        for row, segs in pool:
-            if made >= args.count:
+        seen, looked = set(), 0
+        passes = {"reciter": ["video"], "scenery": ["scenery"], "any": ["video", "scenery"]}[args.style]
+        for kind in passes:                          # clean footage of the reciter first, then scenery
+            if kind == "scenery" and not scenery_files():
                 break
-            if row["artist"] in seen and len(pool) > args.count:
-                continue
-            seg = min(random.sample(segs, min(6, len(segs))), key=lambda sg: abs((sg[1] - sg[0]) - 28))
-            video = paired_video(conn, row) if args.style != "scenery" else None
-            if video and not really_moves(video, seg[0], seg[1]):
-                print(f"  skipped, still picture: {os.path.basename(video)}", flush=True)
-                continue
-            if args.style == "reciter" and not video:
-                continue                             # never fall back to a picture when you asked for the reciter
-            if make_clip(conn, row, seg, args.style, args.dry_run, args.sample) or args.dry_run:
-                made += 1; seen.add(row["artist"])
+            for row, segs in pool:
+                if made >= args.count or (kind == "video" and looked >= MAX_LOOKS):
+                    break
+                if row["artist"] in seen and len(pool) > args.count:
+                    continue
+                seg = min(random.sample(segs, min(12, len(segs))), key=lambda sg: abs((sg[1] - sg[0]) - IDEAL))
+                video = None
+                if kind == "video":
+                    video = paired_video(conn, row)
+                    if not video:
+                        continue
+                    looked += 1
+                    why = ("still picture" if not really_moves(video, seg[0], seg[1]) else
+                           "has subtitles or a logo" if has_marks(video, seg[0], seg[1]) else None)
+                    if why:
+                        print(f"  not used, {why}: {os.path.basename(video)}", flush=True)
+                        continue
+                if make_clip(conn, row, seg, video, args.dry_run, args.sample) or args.dry_run:
+                    made += 1; seen.add(row["artist"])
         print(f"Made {made} clip(s).")
-        if not made and args.style == "reciter":
-            print("No synced recitation has real footage of the reciter yet. Try again once more are synced, "
-                  "or use --style scenery.")
+        if not made:
+            print("No clean footage of a reciter was found (moving, with no subtitles or logos)."
+                  if args.style != "scenery" else "No scenery to use.")
+            if not scenery_files():
+                print("For scenery backgrounds, add PEXELS_API_KEY to .env (free at pexels.com/api) and run this again.")
             return 2
         return 0
     finally:

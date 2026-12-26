@@ -11,3 +11,4 @@ certifi
 Pillow>=10.4
 fonttools
 brotli
+numpy
