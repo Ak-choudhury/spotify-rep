@@ -43,9 +43,9 @@ SITE_URL = os.environ.get("SITE_URL", "https://quran.akdev.uk").rstrip("/")
 SITE_HOST = urllib.parse.urlparse(SITE_URL).hostname or SITE_URL
 
 W, H = 1920, 1080                 # 16:9, the reciter on the right and the text on the left
-PANEL_CX = 470                    # centre of the text panel
-PANEL_W = 720
-EN_FONT = os.environ.get("CLIP_EN_FONT", "cormorant")   # or "cinzel" for small capitals
+TEXT_W = 1500                     # text runs along the bottom, centred
+BOTTOM = 96                       # space under it for the reciter / surah line
+EN_FONT = os.environ.get("CLIP_EN_FONT", "cinzel")      # or "cormorant"
 MIN_SECS, MAX_SECS, TARGET = 10, 58, 35
 ARABIC = re.compile(r"[\u0621-\u064A\u0671-\u06D3]")
 GOLD, WHITE = (226, 190, 118, 255), (255, 255, 255, 255)
@@ -220,129 +220,91 @@ def clean_en(t):
 
 
 class Layout:
-    """Sizes for one ayah, chosen so the Arabic and English fit the text panel."""
+    """Sizes for one ayah, chosen so the Arabic and English fit along the bottom."""
 
     def __init__(self, s, a):
-        self.words = ayah_words(s, a)
-        self.num = "\u06DD" + ar_digits(a)
+        self.words = ayah_words(s, a) + ["\u06DD" + ar_digits(a)]
         self.en = clean_en(surah(s)["si"][a - 1])
-        for size in (80, 72, 66, 60, 54, 50, 46, 42):
+        for size in (74, 68, 62, 56, 52, 48, 44, 40):
             f = font("amiri-quran", size)
-            lines = wrap_ar(self.words, f, PANEL_W)
-            if len(lines) <= 4 and len(lines) * size * 1.85 <= 470:
+            lines = wrap_ar(self.words, f, TEXT_W)
+            if len(lines) <= 2 or (size <= 52 and len(lines) <= 3):
                 break
         self.af, self.alines, self.asize = f, lines, size
-        for es in (42, 39, 36, 33, 30, 28, 26):
+        for es in (38, 35, 32, 30, 28, 26):
             ef = font(EN_FONT, es)
-            el = wrap_en(self.en, ef, PANEL_W)
-            if len(el) <= 5:
+            el = wrap_en(self.en, ef, TEXT_W - 100)
+            if len(el) <= 3:
                 break
         self.ef, self.elines, self.esize = ef, el, es
-        self.lh = int(self.asize * 1.85)
-        self.eh = int(self.esize * 1.55)
-        # surah title + divider, Arabic, ayah number, divider, English
-        self.height = 96 + 52 + len(self.alines) * self.lh + 92 + 46 + len(self.elines) * self.eh
+        self.lh = int(self.asize * 1.8)
+        self.eh = int(self.esize * 1.5)
+        self.height = len(self.alines) * self.lh + 50 + len(self.elines) * self.eh
 
     def top(self):
-        return int((H - self.height) / 2) - 10
-
-
-def _pattern(w, h, step=120):
-    """A faint eight-point-star lattice for the text panel."""
-    import math
-    img = Image.new("L", (w, h), 0)
-    d = ImageDraw.Draw(img)
-    for gy in range(-step, h + step, step):
-        for gx in range(-step, w + step, step):
-            cx, cy = gx + (step // 2 if (gy // step) % 2 else 0), gy
-            for rot in (0, math.pi / 4):
-                pts = [(cx + 34 * math.cos(rot + k * math.pi / 2), cy + 34 * math.sin(rot + k * math.pi / 2)) for k in range(4)]
-                d.polygon(pts, outline=255)
-            d.ellipse((cx - 12, cy - 12, cx + 12, cy + 12), outline=255)
-    return img
+        return H - BOTTOM - self.height
 
 
 def static_layer(s, a_from, a_to, reciter):
-    """The dark text panel on the left (fading into the footage), its pattern, the site name."""
-    img = Image.new("RGBA", (W, H), (8, 7, 6, 0))
-    shade = Image.new("L", (W, 1), 0)
-    for x in range(W):
-        f = x / W
-        v = 0.92 if f < 0.36 else 0.92 * max(0.0, 1 - (f - 0.36) / 0.26) ** 1.4
-        shade.putpixel((x, 0), int(255 * v))
-    shade = shade.resize((W, H))
-    vign = Image.new("L", (1, H), 0)                    # a little darker top and bottom
+    """Full-screen footage: just a soft dark fade behind the text at the bottom, and the site name."""
+    img = Image.new("RGBA", (W, H), (6, 5, 4, 0))
+    shade = Image.new("L", (1, H), 0)
     for y in range(H):
-        vign.putpixel((0, y), int(255 * 0.35 * max(0, abs(y - H / 2) / (H / 2)) ** 2))
-    from PIL import ImageChops
-    img.putalpha(ImageChops.lighter(shade, vign.resize((W, H))))
-    pat = _pattern(W, H)
-    mask = shade.point(lambda v: int(v * 0.05))
-    gold = Image.new("RGBA", (W, H), (200, 170, 110, 255))
-    gold.putalpha(ImageChops.multiply(pat, mask))
-    img.alpha_composite(gold)
+        v = 0.0
+        if y < 140:
+            v = 0.40 * (1 - y / 140)
+        if y > H * 0.42:
+            v = max(v, 0.86 * min(1, (y - H * 0.42) / (H * 0.40)) ** 1.3)
+        shade.putpixel((0, y), int(255 * v))
+    img.putalpha(shade.resize((W, H)))
     d = ImageDraw.Draw(img)
-    f = font("cinzel", 22)
-    host = " ".join(SITE_HOST.upper())
-    d.text((W - 60, 52), host, font=f, fill=(255, 255, 255, 150), anchor="ra")
+    d.text((W - 56, 46), " ".join(SITE_HOST.upper()), font=font("cinzel", 22), fill=(255, 255, 255, 160), anchor="ra")
+    m = meta(s)
+    ref = f"{s}:{a_from}" + (f"\u2013{a_to}" if a_to != a_from else "")
+    d.text((W // 2, H - 48), f"{reciter}   \u00b7   S\u016brah {m['tr']} {ref}", font=font("cormorant-italic", 30),
+           fill=(236, 222, 190, 185), anchor="mm")
     return img
 
 
-def _divider(d, y, half=150):
-    d.line((PANEL_CX - half, y, PANEL_CX - 14, y), fill=(214, 186, 128, 150), width=1)
-    d.line((PANEL_CX + 14, y, PANEL_CX + half, y), fill=(214, 186, 128, 150), width=1)
-    d.polygon([(PANEL_CX, y - 6), (PANEL_CX + 6, y), (PANEL_CX, y + 6), (PANEL_CX - 6, y)], outline=(214, 186, 128, 200))
-
-
 def ayah_layer(base, lay, hi, done_all=False, s=None, reciter=""):
-    """Surah name, the ayah with the word being recited glowing gold, its number, the meaning."""
+    """The ayah with the word being recited glowing gold, and its meaning underneath."""
     glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow)
     txt = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(txt)
     y = lay.top()
-    # surah name
-    d.text((PANEL_CX, y + 40), surah_ar(s), font=font("amiri-quran", 50), fill=CREAM,
-           anchor="mm", direction="rtl", language="ar")
-    y += 96
-    _divider(d, y)
-    y += 52
     f, sp = lay.af, ar_len(lay.af, " ")
+    last = len(lay.words) - 1
     for line in lay.alines:
         widths = [ar_len(f, lay.words[i]) for i in line]
         total = sum(widths) + sp * (len(line) - 1)
-        x = PANEL_CX + total / 2
+        x = W / 2 + total / 2
         for i, w in zip(line, widths):
-            if not done_all and i == hi:
-                # a gold glow shaped like the word itself
+            if i == last:
+                col = GOLD                                  # the ayah number
+            elif not done_all and i == hi:
                 gd.text((x - w, y), lay.words[i], font=f, fill=(236, 186, 86, 235), direction="rtl", language="ar",
                         stroke_width=max(4, int(lay.asize * 0.13)), stroke_fill=(236, 186, 86, 235))
                 col = (255, 247, 228, 255)
             elif done_all or i < hi:
                 col = (255, 255, 255, 240)
             else:
-                col = (255, 255, 255, 105)
+                col = (255, 255, 255, 110)
             d.text((x - w, y), lay.words[i], font=f, fill=col, direction="rtl", language="ar")
             x -= w + sp
         y += lay.lh
-    y += 8
-    d.text((PANEL_CX, y + 30), lay.num, font=font("amiri-quran", 46), fill=GOLD, anchor="mm",
-           direction="rtl", language="ar")
-    y += 84
-    _divider(d, y, 110)
-    y += 46
+    y += 50
     for line in lay.elines:
-        d.text((PANEL_CX, y), line, font=lay.ef, fill=(246, 238, 222, 240), anchor="ma")
+        d.text((W // 2, y), line, font=lay.ef, fill=(246, 238, 222, 240), anchor="ma")
         y += lay.eh
-    if reciter:
-        d.text((PANEL_CX, H - 74), reciter, font=font("cormorant-italic", 30), fill=(236, 222, 190, 170), anchor="mm")
     img = base.copy()
     img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(9)))
-    sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))     # soft shadow so the text lifts off the footage
-    sh.putalpha(txt.getchannel("A").point(lambda v: int(v * 0.6)).filter(ImageFilter.GaussianBlur(6)))
+    sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    sh.putalpha(txt.getchannel("A").point(lambda v: int(v * 0.65)).filter(ImageFilter.GaussianBlur(6)))
     img.alpha_composite(sh)
     img.alpha_composite(txt)
     return img
+
 
 
 def surah_ar(n):
@@ -561,7 +523,7 @@ def make_clip(conn, row, seg, style, dry=False, sample=False):
         for (sj, aj, tj, tend, wtimes) in run:
             lay = Layout(sj, aj)
             first_of_ayah = len(frames)
-            nw = len(lay.words)
+            nw = len(lay.words) - 1                  # without the ayah number
             times = None
             if wtimes and len(wtimes) == nw and sum(1 for x in wtimes if x is not None) >= nw * 0.6:
                 times, last = [], tj
