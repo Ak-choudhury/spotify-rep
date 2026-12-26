@@ -389,6 +389,11 @@ def source_of(path):
             _sources = json.load(open(cache))
         except Exception:
             _sources = {}
+        try:                                         # the downloader has already read most of them
+            for p, e in json.load(open(os.path.join(DATA, "fetch", "library_index.json"))).items():
+                _sources.setdefault(p, [e["mtime"], e.get("src")])
+        except Exception:
+            pass
     try:
         mt = int(os.path.getmtime(path))
     except OSError:
@@ -441,6 +446,22 @@ def paired_video(conn, row):
         save_sources()
     src = source_of(row["file_path"])
     return _video_by_source.get(src) if src else None
+
+
+def really_moves(path, start, end):
+    """True if the video shows real footage in this part: not a still picture, slideshow or black screen."""
+    size = 160 * 90
+    moving = 0
+    for f in (0.15, 0.5, 0.85):
+        r = subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", f"{start + (end - start) * f:.2f}", "-i", path,
+                            "-t", "0.7", "-vf", "fps=5,scale=160:90,format=gray", "-f", "rawvideo", "-"],
+                           capture_output=True)
+        fr = [r.stdout[i:i + size] for i in range(0, len(r.stdout) - size + 1, size)]
+        if len(fr) < 2 or sum(fr[0]) / size < 14:     # unreadable or black
+            continue
+        changed = sum(1 for a, b in zip(fr[0], fr[-1]) if abs(a - b) > 12) / size
+        moving += changed >= 0.0025
+    return moving >= 2
 
 
 def background_input(conn, row, style, dur, start=0.0):
@@ -647,9 +668,19 @@ def main():
             if row["artist"] in seen and len(pool) > args.count:
                 continue
             seg = min(random.sample(segs, min(6, len(segs))), key=lambda sg: abs((sg[1] - sg[0]) - 28))
+            video = paired_video(conn, row) if args.style != "scenery" else None
+            if video and not really_moves(video, seg[0], seg[1]):
+                print(f"  skipped, still picture: {os.path.basename(video)}", flush=True)
+                continue
+            if args.style == "reciter" and not video:
+                continue                             # never fall back to a picture when you asked for the reciter
             if make_clip(conn, row, seg, args.style, args.dry_run, args.sample) or args.dry_run:
                 made += 1; seen.add(row["artist"])
         print(f"Made {made} clip(s).")
+        if not made and args.style == "reciter":
+            print("No synced recitation has real footage of the reciter yet. Try again once more are synced, "
+                  "or use --style scenery.")
+            return 2
         return 0
     finally:
         try:
