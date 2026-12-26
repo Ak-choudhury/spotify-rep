@@ -37,6 +37,9 @@ import urllib.request
 
 import numpy as np
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from reciters import RECITERS, known_reciter, names_match, norm  # noqa: E402
+
 LIB = os.environ.get("LIBRARY", "/music")
 VIDEOS = os.path.join(LIB, "videos")
 STATE = os.environ.get("STATE_DIR", "/state")
@@ -775,35 +778,6 @@ def find_youtube(query, args):
 
 # ── YouTube: gather a reciter's separate clips ────────────────────────────────
 
-_AR_DIACRITICS = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
-
-
-def norm(text):
-    """Lower-case, Arabic letter forms unified, diacritics and punctuation removed."""
-    t = _AR_DIACRITICS.sub("", (text or "").lower())
-    t = (t.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ٱ", "ا")
-          .replace("ة", "ه").replace("ى", "ي").replace("ؤ", "و").replace("ئ", "ي"))
-    t = t.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
-    t = re.sub(r"[^\w\s-]", " ", t)
-    return re.sub(r"\s+", " ", t).strip()
-
-
-def names_match(text, variants):
-    """True if every word of any name variant appears in the text (al-/ال optional)."""
-    words = set()
-    for w in norm(text).split():
-        words.add(w)
-        for pre in ("ال", "al-", "al", "el-", "el"):
-            if w.startswith(pre) and len(w) > len(pre) + 2:
-                words.add(w[len(pre):])
-    for v in variants:
-        need = [w[2:] if w.startswith("ال") and len(w) > 4 else w for w in norm(v).replace("-", " ").split()]
-        need = [w for w in need if w not in ("al", "el", "sheikh", "shaykh", "الشيخ", "القارئ")]
-        if need and all(w in words or any(x.endswith(w) for x in words) for w in need):
-            return True
-    return False
-
-
 # English and Arabic only: no translation videos in other languages
 OTHER_LANG = re.compile(
     r"\b(urdu|tarjuma|tarjumay|tarjumah|hindi|bangla|bengali|indonesia|indonesian|bahasa|malay|"
@@ -826,6 +800,87 @@ PRAYER = re.compile(
     r"khatm|khatam|surah|sura|ayat|ayah|imam|leading|"
     r"تراويح|التراويح|قيام|القيام|تهجد|التهجد|فجر|الفجر|المغرب|العشاء|صلاه|صلاة|تلاوه|تلاوة|قران|القران|"
     r"ختمه|ختمة|الختمة|سوره|سورة|ايات|امامه|إمامة)\b", re.I)
+
+
+# Not recitations: reactions, news, other religions, duas, nasheeds, stories and the like
+REJECT = re.compile(
+    r"\b(react|reacts|reacting|reaction|reactions|reacted|first time hearing|hearing (the )?quran|"
+    r"listening to (the )?quran for|non[- ]?muslim|christian|christians|pastor|church|bible|jesus|"
+    r"tb joshua|t b joshua|joshua|emmanuel|prophet t|news|press club|ijtima|ijtema|madani|"
+    r"dua|duaa|du a|qunoot|qunut|nasheed|nasheeds|anasheed|naat|nasheed|song|music|"
+    r"documentary|vlog|challenge|prank|explained|in detail|meaning of|motivational|"
+    r"revert|reverts|convert|converts|converted|story|stories|"
+    r"دعاء|الدعاء|قنوت|القنوت|نشيد|اناشيد|انشوده|انشودة)\b", re.I)
+URDU_ROMAN = re.compile(r"\b(ke|mein|kiya|gaya|hai|aur|ka|ki|se|ko|par|wala|wali|kar|karna)\b", re.I)
+
+
+def strict_ok(title, artist=""):
+    """(True, reciter) for a genuine Quran recitation by a known reciter, else (False, reason)."""
+    t = norm(title)
+    if REJECT.search(t) or REJECT.search(norm(artist)):
+        return False, "not a recitation (reaction / news / dua / nasheed / story…)"
+    if not english_or_arabic(title) or len(URDU_ROMAN.findall(title or "")) >= 2:
+        return False, "other language"
+    if not is_recitation(title):
+        return False, "lecture / talk"
+    who = known_reciter(artist) or known_reciter(title)
+    if not who:
+        return False, "not one of the reciters"
+    if not (PRAYER.search(t) or re.search(r"[\u0621-\u064A]", title or "") or _names_surah(title)):
+        return False, "doesn't say it's a recitation"
+    return True, who
+
+
+def _names_surah(title):
+    try:
+        sys.path.insert(0, "/app")
+        from quran_service import detect_surahs
+        return bool(detect_surahs(title))
+    except Exception:
+        return False
+
+
+def audit(lib, args):
+    """Keep only genuine recitations by known reciters: every video, and audio that came
+    from YouTube. Others go to a _rejected folder (or are deleted with --remove)."""
+    picked = [(p, e) for p, e in lib.idx.items() if os.path.exists(p) and
+              (e["kind"] == "video" or str(e.get("src") or "").startswith("yt:"))]
+    log(f"== Checking {len(picked)} files (all videos, and audio from YouTube)")
+    bad, why = [], {}
+    for p, e in sorted(picked):
+        name = os.path.splitext(os.path.basename(p))[0]
+        ok, info = strict_ok(name, e.get("artist") or "")
+        if not ok:
+            bad.append(p)
+            why[info] = why.get(info, 0) + 1
+            log(f"  ✗ {info}: [{e['kind']}] {os.path.basename(p)}  ({e.get('artist') or 'no artist'})")
+    log(f"Keep {len(picked) - len(bad)}, remove {len(bad)}: " + ", ".join(f"{n} {k}" for k, n in why.items()))
+    with open(os.path.join(STATE, "audit.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(bad))
+    if not bad or args.dry_run:
+        return
+    delete = False
+    if args.remove and sys.stdin.isatty() and not args.yes:
+        ans = input(f"\nDelete these {len(bad)} files permanently? Type 'delete' to confirm, "
+                    f"anything else moves them to a _rejected folder: ")
+        delete = ans.strip().lower() == "delete"
+    elif args.remove and args.yes:
+        delete = True
+    for p in bad:
+        try:
+            if delete:
+                os.remove(p)
+            else:
+                aside = os.path.join(os.path.dirname(p), "_rejected")
+                os.makedirs(aside, exist_ok=True)
+                shutil.move(p, os.path.join(aside, os.path.basename(p)))
+        except OSError as ex:
+            log(f"  couldn't {'delete' if delete else 'move'} {os.path.basename(p)}: {ex}")
+            continue
+        lib.idx.pop(p, None)
+    lib.save()
+    log(f"{'Deleted' if delete else 'Moved to _rejected:'} {len(bad)} files. They leave the site at its next scan "
+        f"(docker restart quran-app).")
 
 
 def is_recitation(title):
@@ -874,6 +929,8 @@ def yt_reciter(name, variants, searches, args):
             return
         if not english_or_arabic(title) or not is_recitation(title):
             return
+        if REJECT.search(norm(title)) or len(URDU_ROMAN.findall(title)) >= 2:
+            return                          # reactions, news, duas, nasheeds…
         in_title = names_match(title, variants)
         if not in_title:
             if not names_match(chan, variants):
@@ -934,8 +991,8 @@ def library_reciters(lib, args):
     """Reciters in the library with at least --min-tracks recordings."""
     count = {}
     for e in lib.idx.values():
-        a = (e.get("artist") or "").strip()
-        if a and a.lower() not in ("unknown", "various", "various artists"):
+        a = known_reciter(e.get("artist") or "")     # channel names and junk like "b" are ignored
+        if a:
             count[a] = count.get(a, 0) + 1
     return sorted((a for a, n in count.items() if n >= args.min_tracks), key=lambda a: -count[a])
 
@@ -1001,8 +1058,11 @@ def main():
     ap.add_argument("--check-videos", nargs="?", const="added", choices=["added", "all"],
                     help="move still-image / slideshow videos to videos/_slideshows "
                          "(default: only videos this tool added; 'all' for every video)")
+    ap.add_argument("--audit", action="store_true",
+                    help="keep only genuine recitations by known reciters (all videos, and audio from YouTube); "
+                         "the rest go to a _rejected folder")
     ap.add_argument("--remove", action="store_true",
-                    help="with --check-videos: delete still-image videos (asks first) instead of moving them")
+                    help="with --check-videos / --audit: delete instead of moving aside (asks first)")
     ap.add_argument("--yes", action="store_true", help="with --remove: don't ask")
     ap.add_argument("--library-reciters", action="store_true",
                     help="find on-camera videos for every reciter already in the library")
@@ -1029,7 +1089,7 @@ def main():
     if args.library_reciters:
         args.on_camera = True
     if not (args.links or args.mp3quran or args.archive or args.urls or args.yt_reciter
-            or args.check_videos or args.library_reciters):
+            or args.check_videos or args.library_reciters or args.audit):
         ap.print_help()
         return
     if not os.path.isdir(LIB):
@@ -1058,6 +1118,8 @@ def main():
 
 
 def _run(args, lib, done):
+    if args.audit:
+        audit(lib, args)
     if args.check_videos:
         check_videos(lib, args)
     if args.library_reciters:
