@@ -22,9 +22,9 @@ Only recitations the aligner has synced word by word can be used, so the bank gr
 - Each clip takes about 30–60 s to make at low priority.
 
 ### Scenery
-Put `.mp4` files in `data/tiktok/scenery/`, or get a free Pexels API key (pexels.com/api), add
-`PEXELS_API_KEY=...` to `.env`, rebuild, and press **Download scenery from Pexels** in Setup.
-The Pexels licence allows free use and editing without attribution.
+Put `.mp4` files in `data/tiktok/scenery/`, or get a free Pixabay API key (pixabay.com/api/docs), add
+`PIXABAY_API_KEY=...` to `.env`, rebuild, and press **Download free scenery** in Setup.
+The Pixabay licence allows free use and editing without attribution (not reposting a clip unchanged).
 
 ## Posting to TikTok
 You can always post by hand: **Download** (or open it on your phone), upload in the TikTok app,

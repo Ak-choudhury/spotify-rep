@@ -164,7 +164,7 @@ def account():
            "auto_per_day": int(SiteSetting.get("tiktok_auto") or 0),
            "making": os.path.exists(os.path.join(_dir(), ".making")),
            "scenery": len([f for f in os.listdir(os.path.join(_dir(), "scenery"))]) if os.path.isdir(os.path.join(_dir(), "scenery")) else 0,
-           "pexels": bool(os.environ.get("PEXELS_API_KEY"))}
+           "pexels": bool(os.environ.get("PIXABAY_API_KEY") or os.environ.get("PEXELS_API_KEY"))}
     if out["connected"] and request.args.get("creator"):
         try:                                            # needed before every direct post
             c = _call("POST", "/v2/post/publish/creator_info/query/", token=_token(), body={})
@@ -281,7 +281,7 @@ def _start_maker(count, style, reciter=None, pexels=False):
     if reciter:
         cmd += ["--reciter", str(reciter)[:80]]
     if pexels:
-        cmd += ["--pexels"]
+        cmd += ["--get-scenery"]
     log = open(os.path.join(_dir(), "make.log"), "a")
     log.write(f"\n== {datetime.now():%Y-%m-%d %H:%M} {' '.join(cmd[3:])}\n"); log.flush()
     subprocess.Popen(cmd, cwd=os.path.abspath(os.path.join(current_app.root_path, "..")),

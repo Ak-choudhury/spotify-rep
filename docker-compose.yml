@@ -22,6 +22,7 @@ services:
       # TikTok clips (optional, see docs/TIKTOK.md)
       - TIKTOK_CLIENT_KEY=${TIKTOK_CLIENT_KEY:-}
       - TIKTOK_CLIENT_SECRET=${TIKTOK_CLIENT_SECRET:-}
+      - PIXABAY_API_KEY=${PIXABAY_API_KEY:-}
       - PEXELS_API_KEY=${PEXELS_API_KEY:-}
     volumes:
       # NAS mount on web-vm -> inside container as /music

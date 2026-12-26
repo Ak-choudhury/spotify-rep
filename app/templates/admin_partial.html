@@ -244,7 +244,7 @@
       <div class="vs-box" style="margin-top:10px">
         <h4>Scenery footage</h4>
         <p class="adm-hint" id="tt-scen"></p>
-        <button class="btn btn-g" id="tt-pexels" onclick="ttMake(true)">Download scenery from Pexels and make clips</button>
+        <button class="btn btn-g" id="tt-pexels" onclick="ttMake(true)">Download free scenery and make clips</button>
       </div>
     </div>
   </div>
@@ -709,7 +709,7 @@ function ttSetup(){
     document.getElementById('tt-auto').value = String(a.auto_per_day||0);
     document.getElementById('tt-audited').checked = !!a.audited;
     document.getElementById('tt-scen').textContent = a.scenery+' scenery clips in data/tiktok/scenery. '+
-      (a.pexels ? 'Pexels is set up: free-licence nature footage can be downloaded.' : 'Add PEXELS_API_KEY to .env (free at pexels.com/api) to download nature footage, or copy your own .mp4 files into that folder.');
+      (a.pexels ? 'Free-licence footage can be downloaded from Pixabay.' : 'Add PIXABAY_API_KEY to .env (free at pixabay.com/api/docs) to download footage, or copy your own .mp4 files into that folder.');
     document.getElementById('tt-pexels').disabled = !a.pexels;
   });
 }

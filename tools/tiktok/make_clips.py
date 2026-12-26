@@ -10,7 +10,7 @@ Runs inside the quran-app container (it has ffmpeg and the library mounted):
     docker exec quran-app python -m tools.tiktok.make_clips --count 5
 Options: --style reciter|scenery|any  --reciter NAME  --surah N  --track ID  --dry-run
 Scenery: put portrait or landscape .mp4 files in data/tiktok/scenery/, or run with
---pexels (needs PEXELS_API_KEY in .env) to download free-licence nature footage.
+--get-scenery (needs PIXABAY_API_KEY in .env) to download a small set of free-licence footage.
 """
 import argparse
 import hashlib
@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
@@ -397,6 +398,86 @@ def fetch_pexels(n=24):
                 break
 
 
+# (search, words that must be in the video's tags for it to count)
+PIXABAY_QUERIES = [
+    ("kaaba", "kaaba mecca makkah"), ("mecca", "kaaba mecca makkah haram"), ("medina mosque", "medina madinah mosque"),
+    ("mosque night", "mosque"), ("mosque sunset", "mosque"), ("istanbul mosque", "mosque istanbul"),
+    ("london night", "london"), ("new york skyline night", "york manhattan skyline"),
+    ("dubai night", "dubai"), ("city skyline night", "skyline city")]
+UNWANTED = re.compile(r"\b(woman|women|girl|girls|model|couple|dance|dancing|party|bikini|bar|club|alcohol|beer|wine|"
+                      r"church|cathedral|christmas|temple|buddha|cartoon|animation|animated|3d|render|ai generated|"
+                      r"ai-generated|logo|text)\b", re.I)
+
+
+def fetch_pixabay(n=16):
+    """A small, varied set of shots. Pixabay doesn't allow mass downloading, so this runs only
+    when asked, takes at most two per search, and keeps search results for 24 hours."""
+    key = os.environ["PIXABAY_API_KEY"]
+    os.makedirs(SCENERY, exist_ok=True)
+    cache_file = os.path.join(OUT, "pixabay_cache.json")
+    try:
+        cache = json.load(open(cache_file))
+    except Exception:
+        cache = {}
+    have = {f.split("_")[1] for f in os.listdir(SCENERY) if f.startswith("pixabay_")}
+    got = 0
+    for q, need in PIXABAY_QUERIES:                  # Makkah, Madinah and mosques first
+        if got >= n:
+            break
+        hit = cache.get(q)
+        if not hit or time.time() - hit[0] > 24 * 3600:
+            url = "https://pixabay.com/api/videos/?" + urllib.parse.urlencode(
+                {"key": key, "q": q, "video_type": "film", "safesearch": "true", "min_width": 1280, "per_page": 30})
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "quran-clips"})
+                hits = json.load(urllib.request.urlopen(req, timeout=30)).get("hits", [])
+            except urllib.error.HTTPError as e:
+                # never print the address: it has the key in it
+                print(f"  Pixabay refused the search ({e.code}): {e.read().decode(errors='replace')[:120]}")
+                if e.code in (400, 401, 403):
+                    print("  Check PIXABAY_API_KEY in .env."); return
+                if e.code == 429:
+                    return
+                continue
+            except Exception as e:
+                print(f"  Pixabay search failed: {type(e).__name__}"); continue
+            hit = cache[q] = [time.time(), [{k: v.get(k) for k in ("id", "tags", "duration", "videos", "isAiGenerated")} for v in hits]]
+            json.dump(cache, open(cache_file, "w"))
+        taken = 0
+        for v in hit[1]:
+            tags = (v.get("tags") or "").lower()
+            if (str(v["id"]) in have or (v.get("duration") or 0) < 8 or v.get("isAiGenerated") or UNWANTED.search(tags)
+                    or not any(w in tags for w in need.split())):
+                continue
+            files = [f for f in (v.get("videos") or {}).values() if f.get("url") and f.get("height")
+                     and 1280 <= f["width"] <= 1920 and f["width"] > f["height"]]
+            if not files:
+                continue
+            f = max(files, key=lambda x: x["width"])
+            dest = os.path.join(SCENERY, f"pixabay_{v['id']}_{re.sub(r'[^a-z]+', '-', q)}.mp4")
+            try:
+                req = urllib.request.Request(f["url"], headers={"User-Agent": "quran-clips"})
+                with urllib.request.urlopen(req, timeout=180) as r, open(dest + ".part", "wb") as o:
+                    shutil.copyfileobj(r, o)
+                os.replace(dest + ".part", dest)
+            except Exception as e:
+                print("  download failed:", type(e).__name__); continue
+            have.add(str(v["id"])); got += 1; taken += 1
+            print(f"  scenery: {os.path.basename(dest)}", flush=True)
+            if taken >= 2 or got >= n:
+                break
+    print(f"Downloaded {got} scenery clips (from Pixabay).", flush=True)
+
+
+def fetch_scenery():
+    if os.environ.get("PIXABAY_API_KEY"):
+        fetch_pixabay()
+    elif os.environ.get("PEXELS_API_KEY"):
+        fetch_pexels()
+    else:
+        print("To download scenery, add PIXABAY_API_KEY to .env (free: sign up, then pixabay.com/api/docs).")
+
+
 _sources = None
 
 
@@ -713,7 +794,8 @@ def main():
     ap.add_argument("--reciter")
     ap.add_argument("--surah", type=int)
     ap.add_argument("--track", type=int)
-    ap.add_argument("--pexels", action="store_true", help="download free scenery first (PEXELS_API_KEY)")
+    ap.add_argument("--get-scenery", "--pexels", dest="get_scenery", action="store_true",
+                    help="download a small set of free scenery first (PIXABAY_API_KEY)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--sample", action="store_true",
                     help="make one clip to data/tiktok/sample.mp4 (+ sample.jpg) to check the look; not added to the bank")
@@ -727,8 +809,8 @@ def main():
         print("Clips are already being made."); return 1
     open(lock, "w").write(str(os.getpid()))
     try:
-        if args.pexels:
-            fetch_pexels()
+        if args.get_scenery:
+            fetch_scenery()
         conn = db()
         used = {(r["track_id"], r["surah"], r["ayah_from"]) for r in conn.execute("SELECT track_id, surah, ayah_from FROM tiktok_clip")}
         recent = [r["reciter"] for r in conn.execute("SELECT reciter FROM tiktok_clip ORDER BY id DESC LIMIT 10")]
@@ -776,7 +858,8 @@ def main():
             print("No clean footage of a reciter was found (moving, with no subtitles or logos)."
                   if args.style != "scenery" else "No scenery to use.")
             if not scenery_files():
-                print("For scenery backgrounds, add PEXELS_API_KEY to .env (free at pexels.com/api) and run this again.")
+                print("For scenery backgrounds, add PIXABAY_API_KEY to .env (free, pixabay.com/api/docs), "
+                      "or put .mp4 files in data/tiktok/scenery, and run this again.")
             return 2
         return 0
     finally:
