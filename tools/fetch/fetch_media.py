@@ -780,7 +780,9 @@ _AR_DIACRITICS = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u06
 
 def norm(text):
     """Lower-case, Arabic letter forms unified, diacritics and punctuation removed."""
-    t = _AR_DIACRITICS.sub("", (text or "").lower())
+    import unicodedata
+    t = "".join(c for c in unicodedata.normalize("NFKD", text or "") if not unicodedata.combining(c))
+    t = _AR_DIACRITICS.sub("", t.lower())
     t = (t.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ٱ", "ا")
           .replace("ة", "ه").replace("ى", "ي").replace("ؤ", "و").replace("ئ", "ي"))
     t = t.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
@@ -826,6 +828,159 @@ PRAYER = re.compile(
     r"khatm|khatam|surah|sura|ayat|ayah|imam|leading|"
     r"تراويح|التراويح|قيام|القيام|تهجد|التهجد|فجر|الفجر|المغرب|العشاء|صلاه|صلاة|تلاوه|تلاوة|قران|القران|"
     r"ختمه|ختمة|الختمة|سوره|سورة|ايات|امامه|إمامة)\b", re.I)
+
+
+# Reciters whose recitations belong in the library: your list plus the well-known imams and qurra.
+# Each entry: canonical name, then other spellings. A video must be by one of these.
+RECITERS = [
+    ["Izz al-Din al-Awami", "Izzuddin Al Awami", "Izz al din al awami", "عز الدين العوامي", "العوامي"],
+    ["Anas Al-Mayman", "Anas al Mayman", "Anas Almiman", "Anas Al Miman", "انس الميمان", "أنس الميمان"],
+    ["Mahmoud Jamal", "محمود جمال"],
+    ["Saud Al-Jummah", "Saud al Jummah", "Saud Al Juma", "سعود الجمعة", "سعود الجمعه"],
+    ["Mukhtar Al-Hajj", "Mukhtar Al Hajj", "مختار الحاج"],
+    ["Musa Abuzaghleh", "Musa Abu Zaghleh", "Moosa Abuzaghleh", "موسى ابو زغلة"],
+    ["Ahmed Al-Amin", "Ahmad al Amin", "Ahmed Al Amin", "احمد الامين", "أحمد الأمين"],
+    ["Younes Aswelis", "Yunus Aswailis", "Younes Asweles", "Yunus Aswailes", "يونس اسويلص", "يونس سويلص"],
+    ["Salman Al-Mutairi", "Salman Al Mutairi", "سلمان المطيري"],
+    ["Abdullah Al-Qarafi", "Abdullah al Qarafi", "عبدالله القرافي", "عبد الله القرافي"],
+    ["Faisal Al-Hajri", "Faisal al Hajri", "فيصل الهاجري"],
+    ["Abdulrahman Al-Majed", "Abdurrahman al Majed", "Abdul Rahman Al Majed", "عبدالرحمن الماجد", "عبد الرحمن الماجد"],
+    ["Wadee Al-Yamani", "Wadi Al Yamani", "Wadee Al Yamani", "وديع اليمني"],
+    ["Abdulrazzaq Bokar", "Abdul Razzaq Bokar", "عبدالرزاق بوكر"],
+    ["Ahmed Salih Rajab", "Ahmad Salih Rajab", "Ahmed Saleh Rajab", "Ahmed Saleh Rajeb", "احمد صالح رجب"],
+    ["Abdullah Al-Maliki", "Abdullah Al Maliki", "عبدالله المالكي", "عبد الله المالكي"],
+    ["Rizgar Al-Kurdi", "Rezgar Al Kurdi", "رزكار الكردي"],
+    ["Mohammed Mahmoud Al-Darouqi", "محمد محمود الدروقي", "الدروقي"],
+    ["Mohammed Khalil Al-Qari", "Muhammad Khalil Qari", "محمد خليل القارئ", "محمد خليل قارئ"],
+    ["Rashid Al-Arkani", "Rashed Al Arkani", "راشد الاركاني", "راشد الأركاني"],
+    ["Muhammad Huwayyij", "Mohammed Huwaij", "محمد هويج"],
+    ["Hazza Al-Balushi", "Hazza Alblushi", "Hazza Al Bloushi", "هزاع البلوشي"],
+    ["Abdul Rahman Al-Sudais", "Sudais", "السديس"],
+    ["Saud Al-Shuraim", "Shuraim", "الشريم"],
+    ["Maher Al-Muaiqly", "Maher Al Muaiqly", "Muaiqly", "ماهر المعيقلي"],
+    ["Yasser Al-Dosari", "Yasser Al Dossary", "Yasser Al Dosari", "ياسر الدوسري"],
+    ["Bandar Baleela", "Bandar Balila", "بندر بليلة"],
+    ["Abdullah Al-Juhany", "Abdullah Al Juhani", "عبدالله الجهني", "عبد الله الجهني"],
+    ["Badr Al-Turki", "Bader Al Turki", "بدر التركي"],
+    ["Ali Al-Hudhaify", "Hudhaify", "Huthaify", "علي الحذيفي", "الحذيفي"],
+    ["Salah Al-Budair", "Salah Al Budair", "صلاح البدير"],
+    ["Mishary Alafasy", "Mishary Rashid Alafasy", "Alafasy", "مشاري العفاسي", "العفاسي"],
+    ["Saad Al-Ghamdi", "Saad Al Ghamdi", "سعد الغامدي"],
+    ["Abdul Basit Abdul Samad", "Abdul Basit", "Abdulbasit", "عبد الباسط عبد الصمد", "عبدالباسط"],
+    ["Mahmoud Khalil Al-Husary", "Husary", "Hussary", "الحصري"],
+    ["Muhammad Siddiq Al-Minshawi", "Minshawi", "المنشاوي"],
+    ["Ali Jaber", "Ali Jabir", "علي جابر"],
+    ["Ahmed Al-Ajmi", "Ahmad Al Ajmi", "احمد العجمي", "أحمد العجمي"],
+    ["Nasser Al-Qatami", "Nasser Al Qatami", "ناصر القطامي"],
+    ["Idris Abkar", "Idrees Abkar", "ادريس ابكر", "إدريس أبكر"],
+    ["Raad Al-Kurdi", "Raad Muhammad Al Kurdi", "رعد الكردي"],
+    ["Islam Sobhi", "Islam Subhi", "اسلام صبحي"],
+    ["Omar Hisham Al-Arabi", "Omar Hisham", "عمر هشام"],
+    ["Muhammad Al-Luhaidan", "Mohammed Al Luhaidan", "محمد اللحيدان"],
+    ["Khalid Al-Jaleel", "Khalid Al Jalil", "خالد الجليل"],
+    ["Abdulrahman Al-Ossi", "Abdulrahman Al Ausi", "عبدالرحمن العوسي"],
+    ["Fares Abbad", "Faris Abbad", "فارس عباد"],
+    ["Hani Ar-Rifai", "Hani Al Rifai", "هاني الرفاعي"],
+    ["Salah Bukhatir", "صلاح بوخاطر"],
+    ["Abu Bakr Ash-Shatri", "Abu Bakr Al Shatri", "Shatri", "ابو بكر الشاطري", "الشاطري"],
+    ["Muhammad Ayyub", "Muhammad Ayyoub", "محمد أيوب", "محمد ايوب"],
+    ["Abdullah Basfar", "عبدالله بصفر", "عبد الله بصفر"],
+    ["Khalifa Al-Tunaiji", "خليفة الطنيجي"],
+    ["Yasser Al-Qurashi", "ياسر القرشي"],
+    ["Mansour Al-Salimi", "منصور السالمي"],
+    ["Ahmed Talib Hameed", "Ahmed Talib", "احمد طالب"],
+    ["Abdullah Al-Mousa", "Abdullah Al Mousa", "عبدالله الموسى"],
+    ["Sharia Abdul Azeez", "Abdul Aziz Al Zahrani", "عبدالعزيز الزهراني"],
+]
+
+
+def known_reciter(text):
+    """The canonical name of the reciter named in `text`, or None."""
+    for entry in RECITERS:
+        if names_match(text or "", entry):
+            return entry[0]
+    return None
+
+
+# Not recitations: reactions, news, other religions, duas, nasheeds, stories and the like
+REJECT = re.compile(
+    r"\b(react|reacts|reacting|reaction|reactions|reacted|first time hearing|hearing (the )?quran|"
+    r"listening to (the )?quran for|non[- ]?muslim|christian|christians|pastor|church|bible|jesus|"
+    r"tb joshua|t b joshua|joshua|emmanuel|prophet t|news|press club|ijtima|ijtema|madani|"
+    r"dua|duaa|du a|qunoot|qunut|nasheed|nasheeds|anasheed|naat|nasheed|song|music|"
+    r"documentary|vlog|challenge|prank|explained|in detail|meaning of|motivational|"
+    r"revert|reverts|convert|converts|converted|story|stories|"
+    r"دعاء|الدعاء|قنوت|القنوت|نشيد|اناشيد|انشوده|انشودة)\b", re.I)
+URDU_ROMAN = re.compile(r"\b(ke|mein|kiya|gaya|hai|aur|ka|ki|se|ko|par|wala|wali|kar|karna)\b", re.I)
+
+
+def strict_ok(title, artist=""):
+    """(True, reciter) for a genuine Quran recitation by a known reciter, else (False, reason)."""
+    t = norm(title)
+    if REJECT.search(t) or REJECT.search(norm(artist)):
+        return False, "not a recitation (reaction / news / dua / nasheed / story…)"
+    if not english_or_arabic(title) or len(URDU_ROMAN.findall(title or "")) >= 2:
+        return False, "other language"
+    if not is_recitation(title):
+        return False, "lecture / talk"
+    who = known_reciter(artist) or known_reciter(title)
+    if not who:
+        return False, "not one of the reciters"
+    if not (PRAYER.search(t) or re.search(r"[\u0621-\u064A]", title or "") or _names_surah(title)):
+        return False, "doesn't say it's a recitation"
+    return True, who
+
+
+def _names_surah(title):
+    try:
+        sys.path.insert(0, "/app")
+        from quran_service import detect_surahs
+        return bool(detect_surahs(title))
+    except Exception:
+        return False
+
+
+def audit(lib, args):
+    """Keep only genuine recitations by known reciters: every video, and audio that came
+    from YouTube. Others go to a _rejected folder (or are deleted with --remove)."""
+    picked = [(p, e) for p, e in lib.idx.items() if os.path.exists(p) and
+              (e["kind"] == "video" or str(e.get("src") or "").startswith("yt:"))]
+    log(f"== Checking {len(picked)} files (all videos, and audio from YouTube)")
+    bad, why = [], {}
+    for p, e in sorted(picked):
+        name = os.path.splitext(os.path.basename(p))[0]
+        ok, info = strict_ok(name, e.get("artist") or "")
+        if not ok:
+            bad.append(p)
+            why[info] = why.get(info, 0) + 1
+            log(f"  ✗ {info}: [{e['kind']}] {os.path.basename(p)}  ({e.get('artist') or 'no artist'})")
+    log(f"Keep {len(picked) - len(bad)}, remove {len(bad)}: " + ", ".join(f"{n} {k}" for k, n in why.items()))
+    with open(os.path.join(STATE, "audit.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(bad))
+    if not bad or args.dry_run:
+        return
+    delete = False
+    if args.remove and sys.stdin.isatty() and not args.yes:
+        ans = input(f"\nDelete these {len(bad)} files permanently? Type 'delete' to confirm, "
+                    f"anything else moves them to a _rejected folder: ")
+        delete = ans.strip().lower() == "delete"
+    elif args.remove and args.yes:
+        delete = True
+    for p in bad:
+        try:
+            if delete:
+                os.remove(p)
+            else:
+                aside = os.path.join(os.path.dirname(p), "_rejected")
+                os.makedirs(aside, exist_ok=True)
+                shutil.move(p, os.path.join(aside, os.path.basename(p)))
+        except OSError as ex:
+            log(f"  couldn't {'delete' if delete else 'move'} {os.path.basename(p)}: {ex}")
+            continue
+        lib.idx.pop(p, None)
+    lib.save()
+    log(f"{'Deleted' if delete else 'Moved to _rejected:'} {len(bad)} files. They leave the site at its next scan "
+        f"(docker restart quran-app).")
 
 
 def is_recitation(title):
@@ -874,6 +1029,8 @@ def yt_reciter(name, variants, searches, args):
             return
         if not english_or_arabic(title) or not is_recitation(title):
             return
+        if REJECT.search(norm(title)) or len(URDU_ROMAN.findall(title)) >= 2:
+            return                          # reactions, news, duas, nasheeds…
         in_title = names_match(title, variants)
         if not in_title:
             if not names_match(chan, variants):
@@ -934,8 +1091,8 @@ def library_reciters(lib, args):
     """Reciters in the library with at least --min-tracks recordings."""
     count = {}
     for e in lib.idx.values():
-        a = (e.get("artist") or "").strip()
-        if a and a.lower() not in ("unknown", "various", "various artists"):
+        a = known_reciter(e.get("artist") or "")     # channel names and junk like "b" are ignored
+        if a:
             count[a] = count.get(a, 0) + 1
     return sorted((a for a, n in count.items() if n >= args.min_tracks), key=lambda a: -count[a])
 
@@ -1001,8 +1158,11 @@ def main():
     ap.add_argument("--check-videos", nargs="?", const="added", choices=["added", "all"],
                     help="move still-image / slideshow videos to videos/_slideshows "
                          "(default: only videos this tool added; 'all' for every video)")
+    ap.add_argument("--audit", action="store_true",
+                    help="keep only genuine recitations by known reciters (all videos, and audio from YouTube); "
+                         "the rest go to a _rejected folder")
     ap.add_argument("--remove", action="store_true",
-                    help="with --check-videos: delete still-image videos (asks first) instead of moving them")
+                    help="with --check-videos / --audit: delete instead of moving aside (asks first)")
     ap.add_argument("--yes", action="store_true", help="with --remove: don't ask")
     ap.add_argument("--library-reciters", action="store_true",
                     help="find on-camera videos for every reciter already in the library")
@@ -1029,7 +1189,7 @@ def main():
     if args.library_reciters:
         args.on_camera = True
     if not (args.links or args.mp3quran or args.archive or args.urls or args.yt_reciter
-            or args.check_videos or args.library_reciters):
+            or args.check_videos or args.library_reciters or args.audit):
         ap.print_help()
         return
     if not os.path.isdir(LIB):
@@ -1058,6 +1218,8 @@ def main():
 
 
 def _run(args, lib, done):
+    if args.audit:
+        audit(lib, args)
     if args.check_videos:
         check_videos(lib, args)
     if args.library_reciters:

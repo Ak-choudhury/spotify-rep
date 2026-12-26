@@ -33,6 +33,17 @@ def admin_required(f):
 
 
 # ── Admin page ─────────────────────────────────────────────────────
+@admin_bp.route("/admin/tiktok-sample.mp4")
+@admin_required
+def tiktok_sample():
+    """The sample made by tools/tiktok_sample.sh, to watch on a phone."""
+    from flask import send_file, abort
+    p = os.path.join(current_app.config.get("DATA_PATH") or os.environ.get("DATA_PATH", "data"), "tiktok", "sample.mp4")
+    if not os.path.exists(p):
+        abort(404)
+    return send_file(p, mimetype="video/mp4", conditional=True, max_age=0)
+
+
 @admin_bp.route("/admin")
 @login_required
 def admin_page():
