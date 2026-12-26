@@ -50,6 +50,7 @@ TEXT_W = 1500                     # text runs along the bottom, centred
 BOTTOM = 96                       # space under it for the reciter / surah line
 EN_FONT = os.environ.get("CLIP_EN_FONT", "cinzel")      # or "cormorant"
 MIN_SECS, MAX_SECS, TARGET = 10, 58, 35
+MAX_PAUSE = 12                    # seconds from the last word to the next ayah
 ARABIC = re.compile(r"[\u0621-\u064A\u0671-\u06D3]")
 GOLD, WHITE = (226, 190, 118, 255), (255, 255, 255, 255)
 CREAM = (238, 224, 194, 255)
@@ -104,7 +105,7 @@ def probe_duration(path):
 def candidates(conn, args):
     q = """SELECT id, name, artist, file_path, thumbnail_path, ayah_timings, word_timings, share_id
            FROM track WHERE (media_type IS NULL OR media_type != 'video')
-           AND timings_source IN ('auto', 'manual') AND ayah_timings IS NOT NULL AND ayah_timings != ''"""
+           AND timings_source IN ('auto', 'admin') AND ayah_timings IS NOT NULL AND ayah_timings != ''"""
     p = []
     if args.track:
         q += " AND id = ?"; p.append(args.track)
@@ -115,31 +116,45 @@ def candidates(conn, args):
 
 
 def segments(row, args):
-    """Runs of consecutive ayat in one surah lasting MIN..MAX seconds: (start, end, [entries])."""
+    """Runs of consecutive ayat in one surah lasting MIN..MAX seconds: (start, end, [entries]).
+    Only ayat whose timing is reliable: confirmed by more than one method (or tapped by an
+    admin), with word times, and without a long pause (a ruku') before the next ayah."""
     try:
         tl = json.loads(row["ayah_timings"])
-        wt = json.loads(row["word_timings"]) if row["word_timings"] else [None] * len(tl)
+        wt = json.loads(row["word_timings"]) if row["word_timings"] else []
     except ValueError:
         return []
-    if len(wt) != len(tl):
+    if not isinstance(wt, list) or len(wt) != len(tl):
         wt = [None] * len(tl)
+
+    def usable(j):
+        # an entry is [surah, ayah, seconds] or [surah, ayah, seconds, 1 if confirmed else 0]
+        s, a, t = tl[j][:3]
+        if len(tl[j]) > 3 and not tl[j][3]:
+            return False
+        words = [x for x in (wt[j] or []) if x is not None]
+        if len(wt[j] or []) != len(ayah_words(s, a)) or len(words) < 0.7 * len(wt[j]):
+            return False
+        end = tl[j + 1][2]
+        return end > t and end - max(words) < MAX_PAUSE
+
     out = []
     for i in range(len(tl) - 1):
-        s, a, t = tl[i]
+        s, a, t = tl[i][:3]
         if args.surah and s != args.surah:
             continue
         run = []
         for j in range(i, len(tl) - 1):
-            sj, aj, tj = tl[j]
-            if sj != s or aj != a + (j - i) or tl[j + 1][2] <= tj:
+            sj, aj, tj = tl[j][:3]
+            if sj != s or aj != a + (j - i) or not usable(j):
                 break
-            run.append((sj, aj, tj, tl[j + 1][2], wt[j]))
-            dur = tl[j + 1][2] - t
+            end = tl[j + 1][2]
+            run.append((sj, aj, tj, end, wt[j]))
+            dur = end - t
             if dur > MAX_SECS:
-                run.pop()
                 break
             if dur >= MIN_SECS:
-                out.append((t, tl[j + 1][2], list(run)))
+                out.append((t, end, list(run)))
             if dur >= TARGET:
                 break
     return out
@@ -652,7 +667,7 @@ def main():
             if segs and os.path.exists(row["file_path"]):
                 pool.append((row, segs))
         if not pool:
-            print("No synced recitations by reciters on the list yet (the aligner fills these in)."); return 0
+            print("No reliably synced recitations by reciters on the list yet (the aligner fills these in)."); return 2 if args.sample else 0
         made = 0
         random.shuffle(pool)
         # different reciters first, ones not used lately before the rest
