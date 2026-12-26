@@ -27,6 +27,7 @@ import align
 REPORT = os.path.join(os.path.dirname(align.DB_PATH), "fetch", "audio_check.json")
 QURAN_AT, NOT_BELOW = 0.45, 0.30      # share of what was heard that follows one passage of the Qur'an
 WINDOW = 25.0                          # seconds per sample
+VERSION = 2                            # results from older versions get checked again
 LANG_MODEL = os.getenv("VERIFY_LANG_MODEL", "small")
 
 _index = None
@@ -72,8 +73,11 @@ def check(path):
     secs = len(audio) / 16000
     if secs < 8:
         return {"score": None, "arabic": None, "verdict": "too short"}
-    starts = [min(15.0, secs * 0.1), secs * 0.5 - WINDOW / 2, secs - WINDOW - min(15.0, secs * 0.1)]
-    starts = sorted({max(0.0, round(s, 1)) for s in starts})
+    # Prayers are mostly not recitation (takbir, ruku', sujud, pauses, qunoot), so long
+    # recordings get more samples: up to 8, spread from 5% to 95% of the way through.
+    n = max(3, min(8, int(secs // 150) + 1))
+    span = max(0.0, secs - WINDOW)
+    starts = sorted({round(span * (0.05 + 0.9 * k / (n - 1)), 1) for k in range(n)}) if span else [0.0]
     model = align._load_model()                    # the Qur'an model
     lang = None
     try:
@@ -97,7 +101,10 @@ def check(path):
                 arabic.append(code == "ar" and prob > 0.4)
             except Exception:
                 pass
-    score = round(sorted(shares)[len(shares) // 2], 3) if shares else None   # the middle of the samples
+    # Judge by where recitation is happening: the second-best sample (the best one alone
+    # could be a quoted ayah in a talk). A dua or lecture stays low in every sample.
+    ranked = sorted(shares, reverse=True)
+    score = round(ranked[1] if len(ranked) > 2 else ranked[-1], 3) if ranked else None
     is_ar = (sum(arabic) / len(arabic) >= 0.5) if arabic else None
     if score is None:
         verdict = "unsure"                         # silence or music: leave it to the other checks
@@ -148,7 +155,9 @@ def main():
         except Exception:
             pass
         files = [p for p in files if p.startswith("/music/videos/") or str(idx.get(p, {}).get("src", "")).startswith("yt:")]
-    todo = [p for p in files if rep.get(p, {}).get("mtime") != int(os.path.getmtime(p))]
+    # new files, changed files, and anything not judged "quran" by an older version of this check
+    todo = [p for p in files if rep.get(p, {}).get("mtime") != int(os.path.getmtime(p))
+            or (rep[p].get("verdict") != "quran" and rep[p].get("v") != VERSION)]
     todo.sort(key=lambda p: (not p.startswith("/music/videos/"), p))
     if args.limit:
         todo = todo[:args.limit]
@@ -160,6 +169,7 @@ def main():
         except Exception as e:
             r = {"score": None, "arabic": None, "verdict": "unsure", "error": str(e)[:200]}
         r["mtime"] = int(os.path.getmtime(p))
+        r["v"] = VERSION
         rep[p] = r
         mark = {"quran": "✓", "not quran": "✗"}.get(r["verdict"], "?")
         print(f"[{i}/{len(todo)}] {mark} {r.get('score')!s:>5}  {os.path.basename(p)}", flush=True)
