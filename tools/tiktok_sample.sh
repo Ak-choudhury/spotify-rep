@@ -11,8 +11,14 @@ git worktree prune
 git worktree add -q --force ../tiktok-test origin/tiktok
 echo "Building the clip maker (a few minutes the first time)…"
 docker build -q -t quran-tiktok-test ../tiktok-test >/dev/null
-echo "Choosing a recitation and making the clip…"
+KEY="$(grep -E '^PEXELS_API_KEY=' .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d "\"' ")" || true
+FETCH=""
+if [ -n "$KEY" ] && [ "$(ls data/tiktok/scenery 2>/dev/null | wc -l)" -lt 8 ]; then
+  FETCH="--pexels"; echo "Downloading free scenery footage first…"
+fi
+echo "Choosing a recitation and making the clip (several minutes)…"
 docker run --rm -v /mnt/nas/quran:/music:ro -v "$HERE/data:/app/data" -v "$HERE/thumbnails:/app/thumbnails" \
-  -e DATA_PATH=/app/data quran-tiktok-test python -m tools.tiktok.make_clips --sample --style "${1:-reciter}"
+  -e DATA_PATH=/app/data -e PEXELS_API_KEY="$KEY" quran-tiktok-test \
+  python -m tools.tiktok.make_clips --sample --style "${1:-any}" $FETCH
 echo
 echo "Watch it: https://quran.akdev.uk/admin/tiktok-sample.mp4"
