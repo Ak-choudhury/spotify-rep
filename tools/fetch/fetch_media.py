@@ -840,11 +840,20 @@ def _names_surah(title):
         return False
 
 
+HEARD_VERSION = 3      # verdicts from older versions of aligner/verify.py were too harsh: ignore them
+
+
+def heard_results():
+    """The listening check's results (aligner/verify.py), current version only."""
+    res = load_json(os.path.join(STATE, "audio_check.json"), {})
+    return {p: r for p, r in res.items() if r.get("v", 1) >= HEARD_VERSION}
+
+
 def restore_rejected(lib, args):
     """Put back files from the _rejected folders that pass the check now (e.g. after a
     reciter was added to the list or a name spelling was fixed)."""
     back = 0
-    heard = load_json(os.path.join(STATE, "audio_check.json"), {})
+    heard = heard_results()
     for folder in (LIB, VIDEOS):
         aside = os.path.join(folder, "_rejected")
         if not os.path.isdir(aside):
@@ -868,7 +877,7 @@ def restore_rejected(lib, args):
 def audit(lib, args):
     """Keep only genuine recitations by known reciters: every video, and audio that came
     from YouTube. Others go to a _rejected folder (or are deleted with --remove)."""
-    heard = load_json(os.path.join(STATE, "audio_check.json"), {})   # from the aligner's verify.py
+    heard = heard_results()
     not_quran = {p for p, r in heard.items() if r.get("verdict") == "not quran"}
     picked = [(p, e) for p, e in lib.idx.items() if os.path.exists(p) and
               (e["kind"] == "video" or str(e.get("src") or "").startswith("yt:") or p in not_quran)]
