@@ -5,6 +5,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libchrom
 # yt-dlp needs a JavaScript runtime for YouTube; Deno is the one it recommends
 COPY --from=denoland/deno:bin /deno /usr/local/bin/deno
 RUN pip install --no-cache-dir mutagen numpy opencv-python-headless "yt-dlp[default]"
-COPY fetch_media.py /app/fetch_media.py
+COPY fetch_media.py reciters.py /app/
 # YouTube changes often, so update yt-dlp at the start of every run
 ENTRYPOINT ["sh", "-c", "pip install -q -U --root-user-action=ignore 'yt-dlp[default]' >/dev/null 2>&1; exec python -u /app/fetch_media.py \"$@\"", "--"]
