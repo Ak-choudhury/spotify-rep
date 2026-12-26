@@ -9,7 +9,9 @@ git fetch -q origin tiktok
 rm -rf ../tiktok-test
 git worktree prune
 git worktree add -q --force ../tiktok-test origin/tiktok
+echo "Building the clip maker (a few minutes the first time)…"
 docker build -q -t quran-tiktok-test ../tiktok-test >/dev/null
+echo "Choosing a recitation and making the clip…"
 docker run --rm -v /mnt/nas/quran:/music:ro -v "$HERE/data:/app/data" -v "$HERE/thumbnails:/app/thumbnails" \
   -e DATA_PATH=/app/data quran-tiktok-test python -m tools.tiktok.make_clips --sample --style "${1:-reciter}"
 echo
