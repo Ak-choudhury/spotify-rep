@@ -840,6 +840,30 @@ def _names_surah(title):
         return False
 
 
+def restore_rejected(lib, args):
+    """Put back files from the _rejected folders that pass the check now (e.g. after a
+    reciter was added to the list or a name spelling was fixed)."""
+    back = 0
+    for folder in (LIB, VIDEOS):
+        aside = os.path.join(folder, "_rejected")
+        if not os.path.isdir(aside):
+            continue
+        for name in sorted(os.listdir(aside)):
+            p = os.path.join(aside, name)
+            artist = read_artist(p)
+            ok, who = strict_ok(os.path.splitext(name)[0], artist)
+            if not ok:
+                continue
+            dst = os.path.join(folder, name)
+            log(f"  ↩ {who}: {name}")
+            if not args.dry_run and not os.path.exists(dst):
+                shutil.move(p, dst)
+            back += 1
+    log(f"{'Would put back' if args.dry_run else 'Put back'} {back} files.")
+    if back and not args.dry_run:
+        lib.refresh()
+
+
 def audit(lib, args):
     """Keep only genuine recitations by known reciters: every video, and audio that came
     from YouTube. Others go to a _rejected folder (or are deleted with --remove)."""
@@ -1061,6 +1085,8 @@ def main():
     ap.add_argument("--audit", action="store_true",
                     help="keep only genuine recitations by known reciters (all videos, and audio from YouTube); "
                          "the rest go to a _rejected folder")
+    ap.add_argument("--restore", action="store_true",
+                    help="put back files from the _rejected folders that pass the check now")
     ap.add_argument("--remove", action="store_true",
                     help="with --check-videos / --audit: delete instead of moving aside (asks first)")
     ap.add_argument("--yes", action="store_true", help="with --remove: don't ask")
@@ -1089,7 +1115,7 @@ def main():
     if args.library_reciters:
         args.on_camera = True
     if not (args.links or args.mp3quran or args.archive or args.urls or args.yt_reciter
-            or args.check_videos or args.library_reciters or args.audit):
+            or args.check_videos or args.library_reciters or args.audit or args.restore):
         ap.print_help()
         return
     if not os.path.isdir(LIB):
@@ -1118,6 +1144,8 @@ def main():
 
 
 def _run(args, lib, done):
+    if args.restore:
+        restore_rejected(lib, args)
     if args.audit:
         audit(lib, args)
     if args.check_videos:
