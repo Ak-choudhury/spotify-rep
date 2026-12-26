@@ -183,11 +183,13 @@ def main():
     todo = [p for p in files if rep.get(p, {}).get("mtime") != int(os.path.getmtime(p))
             or (rep[p].get("verdict") != "quran" and rep[p].get("v") != VERSION)]
     todo.sort(key=lambda p: (not p.startswith("/music/videos/"), p))
+    left = len(todo)                               # before --limit / --file cut it down
     if args.file:
         todo = [p for p in files if args.file.lower() in os.path.basename(p).lower()]
     if args.limit:
         todo = todo[:args.limit]
-    print(f"Checking {len(todo)} files ({len(files) - len(todo)} already done)", flush=True)
+    print(f"Checking {len(todo)} files now. Of {len(files)} in total, {len(files) - left} are done and {left} still to do.",
+          flush=True)
     t0 = time.time()
     for i, p in enumerate(todo, 1):
         try:
