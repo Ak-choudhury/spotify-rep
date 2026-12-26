@@ -844,6 +844,7 @@ def restore_rejected(lib, args):
     """Put back files from the _rejected folders that pass the check now (e.g. after a
     reciter was added to the list or a name spelling was fixed)."""
     back = 0
+    heard = load_json(os.path.join(STATE, "audio_check.json"), {})
     for folder in (LIB, VIDEOS):
         aside = os.path.join(folder, "_rejected")
         if not os.path.isdir(aside):
@@ -852,9 +853,9 @@ def restore_rejected(lib, args):
             p = os.path.join(aside, name)
             artist = read_artist(p)
             ok, who = strict_ok(os.path.splitext(name)[0], artist)
-            if not ok:
-                continue
             dst = os.path.join(folder, name)
+            if not ok or heard.get(dst, {}).get("verdict") == "not quran":
+                continue
             log(f"  ↩ {who}: {name}")
             if not args.dry_run and not os.path.exists(dst):
                 shutil.move(p, dst)
@@ -867,13 +868,19 @@ def restore_rejected(lib, args):
 def audit(lib, args):
     """Keep only genuine recitations by known reciters: every video, and audio that came
     from YouTube. Others go to a _rejected folder (or are deleted with --remove)."""
+    heard = load_json(os.path.join(STATE, "audio_check.json"), {})   # from the aligner's verify.py
+    not_quran = {p for p, r in heard.items() if r.get("verdict") == "not quran"}
     picked = [(p, e) for p, e in lib.idx.items() if os.path.exists(p) and
-              (e["kind"] == "video" or str(e.get("src") or "").startswith("yt:"))]
-    log(f"== Checking {len(picked)} files (all videos, and audio from YouTube)")
+              (e["kind"] == "video" or str(e.get("src") or "").startswith("yt:") or p in not_quran)]
+    log(f"== Checking {len(picked)} files (all videos, and audio from YouTube)"
+        + (f"; {len(heard)} have been listened to" if heard else ""))
     bad, why = [], {}
     for p, e in sorted(picked):
         name = os.path.splitext(os.path.basename(p))[0]
         ok, info = strict_ok(name, e.get("artist") or "")
+        r = heard.get(p)
+        if ok and r and r.get("verdict") == "not quran" and r.get("mtime") == e.get("mtime"):
+            ok, info = False, f"what's heard isn't Qur'an recitation (score {r.get('score')})"
         if not ok:
             bad.append(p)
             why[info] = why.get(info, 0) + 1

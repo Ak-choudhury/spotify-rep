@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Listen to the library and check each file really is Qur'an being recited.
+
+For each file, three short parts (from the start, middle and end) are transcribed with the
+Qur'an speech model, and we measure how much of what it heard is word-for-word Qur'an
+(runs of 3 words found in the mushaf). A general Whisper model also checks the speech is
+Arabic at all. Lectures, duas, nasheeds, reactions, news and talks score low.
+
+The library is read-only here, so this only writes a report:
+    data/fetch/audio_check.json   {path: {"mtime", "score", "arabic", "verdict"}}
+`bash tools/fetch_media.sh --audit` then moves the files whose verdict is "not quran".
+
+Run on web-vm (uses the aligner container and the GPU):
+    docker exec -it quran-aligner python verify.py             # videos + YouTube audio
+    docker exec -it quran-aligner python verify.py --all       # every file
+    docker exec -it quran-aligner python verify.py --show      # list what it found
+It remembers results, so you can stop it and run it again to carry on.
+"""
+import argparse
+import json
+import os
+import sys
+import time
+
+import align
+
+REPORT = os.path.join(os.path.dirname(align.DB_PATH), "fetch", "audio_check.json")
+QURAN_AT, NOT_BELOW = 0.45, 0.30      # share of what was heard that follows one passage of the Qur'an
+WINDOW = 25.0                          # seconds per sample
+LANG_MODEL = os.getenv("VERIFY_LANG_MODEL", "small")
+
+_index = None
+
+
+def quran_index():
+    """Every run of 3 words in the Qur'an → its positions in the whole text, in order."""
+    global _index
+    if _index is None:
+        _index, pos = {}, 0
+        for n in range(1, 115):
+            words = [align._bare(w) for _, aw in align.surah_words(n) for w in aw]
+            words = [w for w in words if len(w) > 1]   # the same filtering as what was heard
+            for i in range(len(words) - 2):
+                _index.setdefault((words[i], words[i + 1], words[i + 2]), []).append(pos + i)
+            pos += len(words) + 10                 # a gap so runs don't join across surahs
+    return _index
+
+
+def quran_share(words):
+    """Share of what was heard that follows ONE passage of the Qur'an in order.
+    Recitation scores high even with recognition mistakes; a dua or talk that only
+    quotes a phrase here and there scores low."""
+    w = [align._bare(x) for x in words if len(align._bare(x)) > 1]
+    grams = [(w[i], w[i + 1], w[i + 2]) for i in range(len(w) - 2)]
+    if len(grams) < 4:
+        return None                                # too little speech to say
+    idx = quran_index()
+    votes = {}
+    for j, g in enumerate(grams):
+        for p in idx.get(g, ())[:50]:              # very common phrases add nothing
+            votes.setdefault((p - j) // 6, set()).add(j)
+    if not votes:
+        return 0.0
+    best = max(votes, key=lambda k: len(votes[k]))
+    near = votes[best] | votes.get(best - 1, set()) | votes.get(best + 1, set())
+    return len(near) / len(grams)
+
+
+def check(path):
+    from faster_whisper.audio import decode_audio
+    audio = decode_audio(path, sampling_rate=16000)
+    secs = len(audio) / 16000
+    if secs < 8:
+        return {"score": None, "arabic": None, "verdict": "too short"}
+    starts = [min(15.0, secs * 0.1), secs * 0.5 - WINDOW / 2, secs - WINDOW - min(15.0, secs * 0.1)]
+    starts = sorted({max(0.0, round(s, 1)) for s in starts})
+    model = align._load_model()                    # the Qur'an model
+    lang = None
+    try:
+        lang = align._load_model(LANG_MODEL)
+    except Exception as e:
+        print("  (language check unavailable:", e, ")", flush=True)
+    shares, arabic = [], []
+    for s in starts:
+        piece = audio[int(s * 16000):int((s + WINDOW) * 16000)]
+        if len(piece) < 16000 * 5:
+            continue
+        segs, _ = model.transcribe(piece, language="ar", task="transcribe", beam_size=1, vad_filter=True,
+                                   condition_on_previous_text=False)
+        words = [w for seg in segs for w in align.norm(seg.text)]
+        sh = quran_share(words)
+        if sh is not None:
+            shares.append(sh)
+        if lang is not None:
+            try:
+                code, prob, _ = lang.detect_language(piece)
+                arabic.append(code == "ar" and prob > 0.4)
+            except Exception:
+                pass
+    score = round(sorted(shares)[len(shares) // 2], 3) if shares else None   # the middle of the samples
+    is_ar = (sum(arabic) / len(arabic) >= 0.5) if arabic else None
+    if score is None:
+        verdict = "unsure"                         # silence or music: leave it to the other checks
+    elif is_ar is False and score < QURAN_AT:
+        verdict = "not quran"                      # not Arabic speech (talk, reaction, news…)
+    elif score >= QURAN_AT:
+        verdict = "quran"
+    elif score < NOT_BELOW:
+        verdict = "not quran"
+    else:
+        verdict = "unsure"
+    return {"score": score, "arabic": is_ar, "verdict": verdict}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--all", action="store_true", help="every file, not just videos and audio from YouTube")
+    ap.add_argument("--show", action="store_true", help="list the results so far")
+    ap.add_argument("--limit", type=int, default=0)
+    args = ap.parse_args()
+
+    os.makedirs(os.path.dirname(REPORT), exist_ok=True)
+    try:
+        rep = json.load(open(REPORT))
+    except Exception:
+        rep = {}
+    if args.show:
+        for v in ("not quran", "unsure"):
+            items = [(p, r) for p, r in rep.items() if r.get("verdict") == v]
+            print(f"\n== {v}: {len(items)}")
+            for p, r in sorted(items, key=lambda x: x[1].get("score") or 0):
+                print(f"  {r.get('score')!s:>5}  {'ar' if r.get('arabic') else '  '}  {os.path.basename(p)}")
+        n = {}
+        for r in rep.values():
+            n[r.get("verdict")] = n.get(r.get("verdict"), 0) + 1
+        print("\n", n)
+        return
+
+    conn = align.db()
+    rows = conn.execute("SELECT file_path, media_type FROM track").fetchall()
+    conn.close()
+    files = [r["file_path"] for r in rows if r["file_path"] and os.path.exists(r["file_path"])]
+    if not args.all:
+        # videos, then audio downloaded from YouTube (named in the downloader's index)
+        idx = {}
+        try:
+            idx = json.load(open(os.path.join(os.path.dirname(REPORT), "library_index.json")))
+        except Exception:
+            pass
+        files = [p for p in files if p.startswith("/music/videos/") or str(idx.get(p, {}).get("src", "")).startswith("yt:")]
+    todo = [p for p in files if rep.get(p, {}).get("mtime") != int(os.path.getmtime(p))]
+    todo.sort(key=lambda p: (not p.startswith("/music/videos/"), p))
+    if args.limit:
+        todo = todo[:args.limit]
+    print(f"Checking {len(todo)} files ({len(files) - len(todo)} already done)", flush=True)
+    t0 = time.time()
+    for i, p in enumerate(todo, 1):
+        try:
+            r = check(p)
+        except Exception as e:
+            r = {"score": None, "arabic": None, "verdict": "unsure", "error": str(e)[:200]}
+        r["mtime"] = int(os.path.getmtime(p))
+        rep[p] = r
+        mark = {"quran": "✓", "not quran": "✗"}.get(r["verdict"], "?")
+        print(f"[{i}/{len(todo)}] {mark} {r.get('score')!s:>5}  {os.path.basename(p)}", flush=True)
+        if i % 10 == 0 or i == len(todo):
+            json.dump(rep, open(REPORT + ".tmp", "w"))
+            os.replace(REPORT + ".tmp", REPORT)
+    if todo:
+        print(f"Done in {(time.time() - t0) / 60:.0f} min. Now run: bash tools/fetch_media.sh --audit --dry-run")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
