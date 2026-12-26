@@ -17,17 +17,32 @@ def norm(text):
     return re.sub(r"\s+", " ", t).strip()
 
 
+def _loose(w):
+    """Spelling-proof form of a Latin word: Jummah / Jumah / Juma / Jum'ah → juma,
+    Mayman / Maiman → mayman, Abdulrahman / Abdurrahman → abdurahman."""
+    if not re.fullmatch(r"[a-z0-9']+", w):
+        return w
+    w = w.replace("'", "")
+    w = re.sub(r"(.)\1+", r"\1", w)          # doubled letters
+    w = w.replace("ee", "i").replace("oo", "u").replace("ou", "u")
+    w = re.sub(r"(?<=[a-z])h$", "", w)        # a trailing h
+    w = w.replace("abdul", "abdu").replace("abdur", "abdu").replace("abdel", "abdu")
+    return w.replace("ai", "ay").replace("ei", "ay")
+
+
 def names_match(text, variants):
-    """True if every word of any name variant appears in the text (al-/ال optional)."""
+    """True if every word of any name variant appears in the text (al-/ال optional,
+    small spelling differences in English names ignored)."""
     words = set()
-    for w in norm(text).split():
-        words.add(w)
-        for pre in ("ال", "al-", "al", "el-", "el"):
-            if w.startswith(pre) and len(w) > len(pre) + 2:
-                words.add(w[len(pre):])
+    text = re.sub(r"['\u2019\u02bc`]", "", text or "")      # Jum'ah → Jumah
+    for w in norm(text).replace("-", " ").split():
+        for x in (w,) + tuple(w[len(p):] for p in ("ال", "al", "el") if w.startswith(p) and len(w) > len(p) + 2):
+            words.add(x)
+            words.add(_loose(x))
     for v in variants:
+        v = re.sub(r"['\u2019\u02bc`]", "", v)
         need = [w[2:] if w.startswith("ال") and len(w) > 4 else w for w in norm(v).replace("-", " ").split()]
-        need = [w for w in need if w not in ("al", "el", "sheikh", "shaykh", "الشيخ", "القارئ")]
+        need = [_loose(w) for w in need if w not in ("al", "el", "sheikh", "shaykh", "الشيخ", "القارئ")]
         if need and all(w in words or any(x.endswith(w) for x in words) for w in need):
             return True
     return False
