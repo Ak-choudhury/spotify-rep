@@ -29,6 +29,6 @@ WORKDIR /app
 COPY --from=convert /model /model
 COPY app/static/quran /quran
 COPY app/services/quran_service.py .
-COPY aligner/align.py aligner/fa.py ./
+COPY aligner/align.py aligner/fa.py aligner/verify.py ./
 ENV PYTHONUNBUFFERED=1 QURAN_DIR=/quran QURAN_META=/quran/meta.json DB_PATH=/data/music.db
 CMD ["python", "align.py"]
