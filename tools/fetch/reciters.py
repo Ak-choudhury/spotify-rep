@@ -34,7 +34,8 @@ def names_match(text, variants):
     """True if every word of any name variant appears in the text (al-/ال optional,
     small spelling differences in English names ignored)."""
     words = set()
-    text = re.sub(r"['\u2019\u02bc`]", "", text or "")      # Jum'ah → Jumah
+    text = re.sub(r"['\u2019\u02bc`]s\b", "", text or "", flags=re.I)   # Al-Turki's → Al-Turki
+    text = re.sub(r"['\u2019\u02bc`]", "", text)             # Jum'ah → Jumah
     for w in norm(text).replace("-", " ").split():
         for x in (w,) + tuple(w[len(p):] for p in ("ال", "al", "el") if w.startswith(p) and len(w) > len(p) + 2):
             words.add(x)
