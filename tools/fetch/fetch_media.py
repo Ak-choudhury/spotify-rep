@@ -38,7 +38,7 @@ import urllib.request
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from reciters import RECITERS, known_reciter, names_match, norm  # noqa: E402
+from reciters import ON_LIST, RECITERS, allowed_reciters, known_reciter, names_match, norm  # noqa: E402
 
 LIB = os.environ.get("LIBRARY", "/music")
 VIDEOS = os.path.join(LIB, "videos")
@@ -814,21 +814,101 @@ REJECT = re.compile(
 URDU_ROMAN = re.compile(r"\b(ke|mein|kiya|gaya|hai|aur|ka|ki|se|ko|par|wala|wali|kar|karna)\b", re.I)
 
 
+# English names of surahs that look like something else: The Story (28), Explained in Detail (41),
+# The Pleading Woman / The Debate (58), The Great News (78)
+SURAH_IN_ENGLISH = re.compile(
+    r"\b(explained in detail|(the )?(story|stories|narration|narrations|dispute|debate|great news|news))\b"
+    r"(?=\W*(surah|surat|sura|sourate)\b)|(?<=\()\s*(the (story|stories|narration|narrations|great news|debate)|"
+    r"explained in detail)\s*(?=\))", re.I)
+
+_allowed = None          # set by load_allowed(); None = anyone on the reciter list
+
+
+def original_tracks(lib):
+    """(artist, title) of the recordings that were on the player before the downloads: files
+    without our source tag. The names set in the admin panel are used as well as the file tags."""
+    db_artist = {}
+    db = os.environ.get("APP_DB", "/appdata/music.db")
+    if os.path.exists(db):
+        try:
+            import sqlite3
+            c = sqlite3.connect(f"file:{db}?mode=ro&immutable=1", uri=True)
+            db_artist = dict(c.execute("SELECT file_path, artist FROM track").fetchall())
+            c.close()
+        except Exception as ex:
+            log(f"(couldn't read the site's database, using file tags only: {ex})")
+    out = []
+    for p, e in lib.idx.items():
+        if e.get("src"):
+            continue
+        title = os.path.splitext(os.path.basename(p))[0]
+        for artist in {db_artist.get(p) or "", e.get("artist") or ""}:
+            # videos often have a channel as the artist, so only count names we recognise there
+            if e["kind"] == "audio" or known_reciter(artist) or known_reciter(title):
+                out.append((artist, title))
+    return out
+
+
+def load_allowed(lib):
+    global _allowed
+    _allowed = allowed_reciters(original_tracks(lib))
+
+
 def strict_ok(title, artist=""):
-    """(True, reciter) for a genuine Quran recitation by a known reciter, else (False, reason)."""
-    t = norm(title)
+    """(True, reciter) for a genuine Quran recitation by an allowed reciter, else (False, reason)."""
+    plain = SURAH_IN_ENGLISH.sub(" ", title or "")
+    t = norm(plain)
     if REJECT.search(t) or REJECT.search(norm(artist)):
         return False, "not a recitation (reaction / news / dua / nasheed / story…)"
-    if not english_or_arabic(title) or len(URDU_ROMAN.findall(title or "")) >= 2:
+    who = known_reciter(artist, _allowed) or known_reciter(title, _allowed)
+    # a Kurdish spelling of a reciter's name doesn't make it another language
+    lang = re.sub(r"[رڕ]زگار", "", plain) if who else plain
+    if not english_or_arabic(lang) or len(URDU_ROMAN.findall(lang)) >= 2:
         return False, "other language"
-    if not is_recitation(title):
+    if not is_recitation(plain):
         return False, "lecture / talk"
-    who = known_reciter(artist) or known_reciter(title)
     if not who:
-        return False, "not one of the reciters"
+        other = known_reciter(artist) or known_reciter(title)
+        return False, (f"{other} wasn't on the player before and isn't on your list" if other else "no reciter named")
     if not (PRAYER.search(t) or re.search(r"[\u0621-\u064A]", title or "") or _names_surah(title)):
         return False, "doesn't say it's a recitation"
     return True, who
+
+
+def show_reciters(lib):
+    """Who is allowed and why, and who is being left out."""
+    listed = {e[0] for e in RECITERS[:ON_LIST]}
+    count, rejected, unnamed = {}, {}, []
+    for p, e in lib.idx.items():
+        who = known_reciter(e.get("artist") or "", _allowed) or known_reciter(os.path.basename(p), _allowed)
+        if who:
+            count[who] = count.get(who, 0) + 1
+    for folder in (LIB, VIDEOS):
+        aside = os.path.join(folder, "_rejected")
+        for name in sorted(os.listdir(aside)) if os.path.isdir(aside) else []:
+            title = os.path.splitext(name)[0]
+            artist = read_artist(os.path.join(aside, name))
+            if known_reciter(artist, _allowed) or known_reciter(title, _allowed):
+                continue                     # an allowed reciter: rejected for another reason, or --restore brings it back
+            who = known_reciter(artist) or known_reciter(title)
+            if who:
+                rejected[who] = rejected.get(who, 0) + 1
+            else:
+                unnamed.append(f"{name}   [{artist}]")
+    names = [e[0] for e in _allowed]
+    print(f"\nSTAYING: on your Discord list ({len(listed)})")
+    for n in names:
+        if n in listed:
+            print(f"  {count.get(n, 0):5d}  {n}")
+    print(f"\nSTAYING: on the player before the downloads ({len(names) - len(listed)})")
+    for n in sorted((n for n in names if n not in listed), key=lambda n: -count.get(n, 0)):
+        print(f"  {count.get(n, 0):5d}  {n}")
+    print("\nLEFT OUT: recognised, but on neither (files in _rejected)")
+    for n, c in sorted(rejected.items(), key=lambda x: -x[1]):
+        print(f"  {c:5d}  {n}")
+    with open(os.path.join(STATE, "no_reciter.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(unnamed))
+    print(f"\nLEFT OUT: no reciter recognised: {len(unnamed)} files (names in data/fetch/no_reciter.txt)\n")
 
 
 def _names_surah(title):
@@ -1031,7 +1111,7 @@ def library_reciters(lib, args):
     """Reciters in the library with at least --min-tracks recordings."""
     count = {}
     for e in lib.idx.values():
-        a = known_reciter(e.get("artist") or "")     # channel names and junk like "b" are ignored
+        a = known_reciter(e.get("artist") or "", _allowed)     # channel names and junk like "b" are ignored
         if a:
             count[a] = count.get(a, 0) + 1
     return sorted((a for a, n in count.items() if n >= args.min_tracks), key=lambda a: -count[a])
@@ -1101,6 +1181,7 @@ def main():
     ap.add_argument("--audit", action="store_true",
                     help="keep only genuine recitations by known reciters (all videos, and audio from YouTube); "
                          "the rest go to a _rejected folder")
+    ap.add_argument("--reciters", action="store_true", help="show which reciters stay and which are left out")
     ap.add_argument("--restore", action="store_true",
                     help="put back files from the _rejected folders that pass the check now")
     ap.add_argument("--remove", action="store_true",
@@ -1131,7 +1212,7 @@ def main():
     if args.library_reciters:
         args.on_camera = True
     if not (args.links or args.mp3quran or args.archive or args.urls or args.yt_reciter
-            or args.check_videos or args.library_reciters or args.audit or args.restore):
+            or args.check_videos or args.library_reciters or args.audit or args.restore or args.reciters):
         ap.print_help()
         return
     if not os.path.isdir(LIB):
@@ -1148,6 +1229,7 @@ def main():
     lib = Library()
     log("Indexing the library (first run reads every file's tags; later runs are quick)…")
     lib.refresh()
+    load_allowed(lib)
 
     try:
         _run(args, lib, done)
@@ -1160,6 +1242,8 @@ def main():
 
 
 def _run(args, lib, done):
+    if args.reciters:
+        show_reciters(lib)
     if args.restore:
         restore_rejected(lib, args)
     if args.audit:

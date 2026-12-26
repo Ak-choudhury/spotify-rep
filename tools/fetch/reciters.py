@@ -17,6 +17,10 @@ def norm(text):
     return re.sub(r"\s+", " ", t).strip()
 
 
+_SAME = {"ahmad": "ahmed", "mohamed": "muhamad", "mohamad": "muhamad", "muhamed": "muhamad", "yusef": "yusuf",
+         "yosef": "yusuf", "yaser": "yasir", "naser": "nasir", "khaled": "khalid", "saleh": "salih"}
+
+
 def _loose(w):
     """Spelling-proof form of a Latin word: Jummah / Jumah / Juma / Jum'ah → juma,
     Mayman / Maiman → mayman, Abdulrahman / Abdurrahman → abdurahman."""
@@ -27,7 +31,8 @@ def _loose(w):
     w = w.replace("ee", "i").replace("oo", "u").replace("ou", "u")
     w = re.sub(r"(?<=[a-z])h$", "", w)        # a trailing h
     w = w.replace("abdul", "abdu").replace("abdur", "abdu").replace("abdel", "abdu")
-    return w.replace("ai", "ay").replace("ei", "ay")
+    w = w.replace("ai", "ay").replace("ei", "ay")
+    return _SAME.get(w, w)
 
 
 def names_match(text, variants):
@@ -50,7 +55,10 @@ def names_match(text, variants):
 
 
 # Reciters whose recitations belong in the library: your list plus the well-known imams and qurra.
-# Each entry: canonical name, then other spellings. A video must be by one of these.
+# Each entry: canonical name, then other spellings. This list is only for recognising names.
+# Who is ALLOWED is decided by allowed_reciters(): the first ON_LIST entries (Abul's Discord
+# list) plus everyone who was on the player before the downloads.
+ON_LIST = 21
 RECITERS = [
     ["Izz al-Din al-Awami", "Izzuddin Al Awami", "Izz al din al awami", "عز الدين العوامي", "العوامي"],
     ["Anas Al-Mayman", "Anas al Mayman", "Anas Almiman", "Anas Al Miman", "انس الميمان", "أنس الميمان"],
@@ -65,10 +73,10 @@ RECITERS = [
     ["Faisal Al-Hajri", "Faisal al Hajri", "فيصل الهاجري"],
     ["Abdulrahman Al-Majed", "Abdurrahman al Majed", "Abdul Rahman Al Majed", "عبدالرحمن الماجد", "عبد الرحمن الماجد"],
     ["Wadee Al-Yamani", "Wadi Al Yamani", "Wadee Al Yamani", "وديع اليمني"],
-    ["Abdulrazzaq Bokar", "Abdul Razzaq Bokar", "عبدالرزاق بوكر"],
+    ["Abdulrazzaq Bokar", "Abdul Razzaq Bokar", "عبدالرزاق بوكر", "عبدالرزاق بوكار", "عبد الرزاق بوكار"],
     ["Ahmed Salih Rajab", "Ahmad Salih Rajab", "Ahmed Saleh Rajab", "Ahmed Saleh Rajeb", "احمد صالح رجب"],
     ["Abdullah Al-Maliki", "Abdullah Al Maliki", "عبدالله المالكي", "عبد الله المالكي"],
-    ["Rizgar Al-Kurdi", "Rezgar Al Kurdi", "رزكار الكردي"],
+    ["Rizgar Al-Kurdi", "Rezgar Al Kurdi", "Rizgar Muhammad", "Rezgar Mahamad", "رزكار الكردي", "رزكار محمد", "رزگار محمد", "ڕزگار محمد"],
     ["Mohammed Mahmoud Al-Darouqi", "محمد محمود الدروقي", "الدروقي"],
     ["Mohammed Khalil Al-Qari", "Muhammad Khalil Qari", "محمد خليل القارئ", "محمد خليل قارئ"],
     ["Rashid Al-Arkani", "Rashed Al Arkani", "راشد الاركاني", "راشد الأركاني"],
@@ -110,12 +118,53 @@ RECITERS = [
     ["Ahmed Talib Hameed", "Ahmed Talib", "احمد طالب"],
     ["Abdullah Al-Mousa", "Abdullah Al Mousa", "عبدالله الموسى"],
     ["Sharia Abdul Azeez", "Abdul Aziz Al Zahrani", "عبدالعزيز الزهراني"],
+    ["Anas Al-Emadi", "Anas Al Emadi", "Anas Al Imadi", "انس العمادي"],
+    ["Yousef Al-Soqier", "Yousef Al Soqier", "Yusuf Al Suqayr", "Yousef Al Sogair", "يوسف الصقير"],
+    ["Khalid Al-Ghamdi", "Khalid Al Ghamdi", "خالد الغامدي"],
+    ["Tariq Yusuf Arafa", "طارق يوسف عرفه"],
+    ["Tayyab Farooq", "Tayyab Farooq"],
 ]
 
 
-def known_reciter(text):
+# An artist field that is a channel or a placeholder, not a person
+NOT_A_NAME = re.compile(
+    r"quran|qur an|recitation|recitations|channel|translation|haramain|official|studio|media|"
+    r"\btv\b|voice|unknown|various|masjid|mosque|playlist|surah|islamic|"
+    r"قناه|القران|قران|تلاوات|تلاوه|الحرمين|مسجد|سوره|مجهول", re.I)
+
+
+def _names_in(artist):
+    """The spellings of one person's name in an artist field such as 'Hazza Alblushi l هزاع البلوشي'."""
+    out = []
+    for part in re.split(r"\s+[l|]\s+|[|/،,()\[\]]|\s-\s", artist or ""):
+        for piece in re.findall(r"[^\u0600-\u06FF]+|[\u0600-\u06FF\s]+", part):
+            piece = re.sub(r"\d+", " ", piece).strip(" -_.")
+            if NOT_A_NAME.search(norm(piece)):
+                continue
+            words = [w for w in norm(piece).replace("-", " ").split()
+                     if len(w) > 2 and w not in ("sheikh", "shaykh", "shaikh", "imam", "qari", "bin", "الشيخ", "القارئ", "القاري", "بن")]
+            if len(words) >= 2:                      # one word alone would match far too much
+                out.append(piece)
+    return out
+
+
+def allowed_reciters(originals):
+    """Entries for everyone allowed: the Discord list, plus every reciter found in `originals`,
+    the (artist, title) of recordings that were on the player before the downloads."""
+    allowed = {e[0]: e for e in RECITERS[:ON_LIST]}
+    for artist, title in originals:
+        hit = known_reciter(artist) or known_reciter(title)
+        if hit:
+            allowed.setdefault(hit, next(e for e in RECITERS if e[0] == hit))
+        elif _names_in(artist) and not known_reciter(artist, allowed.values()):
+            names = _names_in(artist)
+            allowed[names[0]] = names
+    return list(allowed.values())
+
+
+def known_reciter(text, entries=None):
     """The canonical name of the reciter named in `text`, or None."""
-    for entry in RECITERS:
+    for entry in (RECITERS if entries is None else entries):
         if names_match(text or "", entry):
             return entry[0]
     return None
