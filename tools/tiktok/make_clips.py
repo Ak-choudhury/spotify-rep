@@ -30,6 +30,9 @@ from datetime import datetime, timezone
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fetch"))
+from reciters import known_reciter  # noqa: E402  (the same reciter list the downloader uses)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 STATIC = os.path.join(ROOT, "app", "static")
@@ -107,7 +110,8 @@ def candidates(conn, args):
         q += " AND id = ?"; p.append(args.track)
     if args.reciter:
         q += " AND artist LIKE ?"; p.append(f"%{args.reciter}%")
-    return conn.execute(q, p).fetchall()
+    # only reciters on the list, recognised by the artist or the title
+    return [r for r in conn.execute(q, p).fetchall() if known_reciter(r["artist"] or "") or known_reciter(r["name"] or "")]
 
 
 def segments(row, args):
@@ -506,7 +510,7 @@ def blend_frames(work, a, b, n0, base, steps=4, step=0.05):
 def make_clip(conn, row, seg, style, dry=False, sample=False):
     start, end, run = seg
     s, a_from, a_to = run[0][0], run[0][1], run[-1][1]
-    reciter = re.split(r"\s+[l|]\s+", row["artist"] or "")[0].strip() or "Unknown reciter"
+    reciter = known_reciter(row["artist"] or "") or known_reciter(row["name"] or "")   # proper spelling
     dur = end - start + 0.6
     ref = f"{s}:{a_from}-{a_to}"
     print(f"#{row['id']} {reciter}: {ref} ({dur:.0f}s)", flush=True)
@@ -627,7 +631,7 @@ def main():
             if segs and os.path.exists(row["file_path"]):
                 pool.append((row, segs))
         if not pool:
-            print("No synced recitations to make clips from yet (the aligner fills these in)."); return 0
+            print("No synced recitations by reciters on the list yet (the aligner fills these in)."); return 0
         made = 0
         random.shuffle(pool)
         # different reciters first, ones not used lately before the rest
